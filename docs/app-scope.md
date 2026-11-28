@@ -22,7 +22,7 @@ Arrivals retain the server's coarse time phrase, with spacing and units cleaned 
 
 ## Offline catalog
 
-Search finds services by code or destination and places by name or code. Place details list serving services and can start a board. Service details show published operating hours, separate directions or variants, and ordered route stops with wagons. These details are packaged and available offline on first launch.
+Search finds services by code or destination and places by name or code. Matching runs on the device against the packaged catalog: words can come in any order, articles (`el`, `de`) are optional, street abbreviations match full words (`cl` and `calle`, `kr` and `carrera`), and one or two typos still match. Exact text ranks first, then word matches, then typo matches; stations come before stops at equal rank. Place details list serving services and can start a board. Service details show published operating hours, separate directions or variants, and ordered route stops with wagons. These details are packaged and available offline on first launch.
 
 Published operating hours describe service availability, not the time a bus passes a particular stop. Public catalog variant IDs remain separate from GTFS and live-feed route IDs.
 

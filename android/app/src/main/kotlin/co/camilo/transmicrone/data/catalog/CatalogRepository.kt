@@ -21,42 +21,6 @@ import java.util.zip.GZIPInputStream
 
 internal const val SUPPORTED_CATALOG_SCHEMA_VERSION = 1
 
-private fun foldSearchText(value: String): String {
-    val folded = TextNorm.fold(value)
-    val result = StringBuilder(folded.length)
-    var pendingSpace = false
-    for (character in folded) {
-        if (character.isWhitespace() || Character.isSpaceChar(character)) {
-            pendingSpace = result.isNotEmpty()
-        } else {
-            if (pendingSpace) result.append(' ')
-            result.append(character)
-            pendingSpace = false
-        }
-    }
-    return result.toString()
-}
-
-private fun relevanceRank(value: String, query: String): Int {
-    return when {
-        value == query -> 0
-        value.startsWith(query) -> 1
-        else -> 2
-    }
-}
-
-private data class SearchEntry<T>(val value: T, val foldedFields: List<String>)
-private data class SearchHit<T>(val value: T, val rank: Int)
-
-private fun <T> matchingHits(index: List<SearchEntry<T>>, query: String): List<SearchHit<T>> =
-    index.mapNotNull { entry ->
-        if (entry.foldedFields.any { it.contains(query) }) {
-            SearchHit(entry.value, entry.foldedFields.minOf { relevanceRank(it, query) })
-        } else {
-            null
-        }
-    }
-
 interface CatalogRepository {
     suspend fun search(query: String, limit: Int = 40): List<Place>
     suspend fun explore(query: String, limit: Int = Int.MAX_VALUE): CatalogResults
@@ -93,8 +57,8 @@ class JsonCatalogRepository internal constructor(
     private var routeVariants: List<CatalogVariant> = emptyList()
     private var routesById: Map<String, ServiceRoute> = emptyMap()
     // Published together with services by the volatile write to loaded.
-    private var placeSearchIndex: List<SearchEntry<Place>> = emptyList()
-    private var serviceSearchIndex: List<SearchEntry<CatalogEntry.Service>> = emptyList()
+    private var placeSearchIndex: SearchIndex<Place> = SearchIndex(emptyList()) { emptyList() }
+    private var serviceSearchIndex: SearchIndex<CatalogEntry.Service> = SearchIndex(emptyList()) { emptyList() }
 
     private fun catalog(): CatalogMetadata {
         loaded?.let { return it }
@@ -158,8 +122,8 @@ class JsonCatalogRepository internal constructor(
                             matchingCatalogVariants(rows.first().first, hourVariants).mapNotNull { hoursById[it.catalogId] },
                         )
                     }
-                placeSearchIndex = places.map { SearchEntry(it, placeSearchValues(it).map(::foldSearchText)) }
-                serviceSearchIndex = services.map { SearchEntry(it, serviceSearchValues(it).map(::foldSearchText)) }
+                placeSearchIndex = SearchIndex(places, ::placeSearchValues)
+                serviceSearchIndex = SearchIndex(services, ::serviceSearchValues)
                 val metadata = CatalogMetadata(packed.generatedAt)
                 // Publish every domain index before marking the catalog loaded. Do not retain packed data.
                 loaded = metadata
@@ -176,7 +140,7 @@ class JsonCatalogRepository internal constructor(
     }
 
     private fun matchingPlaces(query: String, limit: Int): List<Place> =
-        matchingHits(placeSearchIndex, query)
+        placeSearchIndex.hits(query)
             .sortedWith(compareBy<SearchHit<Place>> { it.rank }
                 .thenBy { it.value.kind.ordinal }.thenBy { it.value.name }.thenBy { it.value.disambiguator })
             .take(limit).map { it.value }
@@ -191,7 +155,7 @@ class JsonCatalogRepository internal constructor(
         if (q.isEmpty() || limit <= 0) return CatalogResults()
         catalog()
         return CatalogResults(
-            services = matchingHits(serviceSearchIndex, q)
+            services = serviceSearchIndex.hits(q)
                 .sortedWith(compareBy<SearchHit<CatalogEntry.Service>> { it.rank }
                     .thenBy { it.value.option.painted }.thenBy { it.value.option.destino })
                 .take(limit).map { it.value },
