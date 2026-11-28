@@ -6,4 +6,15 @@
         <item quantity="one">%1$d servicio seleccionado</item>
         <item quantity="other">%1$d servicios seleccionados</item>
     </plurals>
+    <string name="setup_service_filter_hint">Servicio o destino</string>
+    <plurals name="setup_service_filter_count">
+        <item quantity="one">%1$d de %2$d servicios</item>
+        <item quantity="other">%1$d de %2$d servicios</item>
+    </plurals>
+    <plurals name="setup_service_filter_hidden">
+        <item quantity="one">%1$d seleccionado no aparece en la búsqueda</item>
+        <item quantity="other">%1$d seleccionados no aparecen en la búsqueda</item>
+    </plurals>
+    <string name="setup_service_filter_show_all">Ver todos</string>
+    <string name="setup_service_filter_empty">Ningún servicio coincide con «%1$s».</string>
 </resources>
