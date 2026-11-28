@@ -64,7 +64,12 @@ internal class SearchIndex<T>(values: List<T>, fields: (T) -> List<String>) {
         val terms = queryTerms(query)
         // Articles only narrow the search when nothing else was typed.
         val required = terms.filterNot { it.optional }.ifEmpty { terms }
-        val costs = required.mapIndexed { index, term -> vocabularyCosts(term, typing = index == required.lastIndex) }
+        val costs = required.mapIndexed { index, term ->
+            // The last word may be incomplete, unless completing it could reuse another typed word.
+            val typing = index == required.lastIndex &&
+                required.none { it !== term && it.text.startsWith(term.text) }
+            vocabularyCosts(term, typing)
+        }
         val hits = ArrayList<SearchHit<T>>()
         for (index in values.indices) {
             val fieldsHere = folded[index]
