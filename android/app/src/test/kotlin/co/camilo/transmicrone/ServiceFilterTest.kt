@@ -41,6 +41,8 @@ class ServiceFilterTest {
         assertEquals(listOf("16-3"), codes("163"))
         assertEquals(listOf("16-3"), codes("16 3"))
         assertEquals(listOf("16-3"), codes("16-3"))
+        assertEquals(listOf("M86", "M86-K86"), codes("M 86"))
+        assertEquals(listOf("M86-K86"), codes("M86 K8"))
     }
 
     @Test

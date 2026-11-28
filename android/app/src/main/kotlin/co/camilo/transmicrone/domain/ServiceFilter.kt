@@ -25,6 +25,9 @@ object ServiceFilter {
         val code = compact(option.painted)
         val codeParts = TextNorm.fold(option.painted).split(SEPARATOR).filter { it.isNotEmpty() }
         val destination = TextNorm.fold(option.destino).split(SEPARATOR).filter { it.isNotEmpty() }
+        val whole = words.joinToString("")
+        if (code == whole) return 0
+        if (code.startsWith(whole)) return 1
         var best = 0
         for (word in words) {
             val wordRank = when {
@@ -35,7 +38,6 @@ object ServiceFilter {
             }
             best = maxOf(best, wordRank)
         }
-        if (words.size > 1 && code == compact(words.joinToString(""))) best = 0
         return best
     }
 
