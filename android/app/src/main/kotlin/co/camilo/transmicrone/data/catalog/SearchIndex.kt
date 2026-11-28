@@ -64,12 +64,8 @@ internal class SearchIndex<T>(values: List<T>, fields: (T) -> List<String>) {
         val terms = queryTerms(query)
         // Articles only narrow the search when nothing else was typed.
         val required = terms.filterNot { it.optional }.ifEmpty { terms }
-        val costs = required.mapIndexed { index, term ->
-            // The last word may be incomplete, unless completing it could reuse another typed word.
-            val typing = index == required.lastIndex &&
-                required.none { it !== term && it.text.startsWith(term.text) }
-            vocabularyCosts(term, typing)
-        }
+        val costs = required.mapIndexed { index, term -> vocabularyCosts(term, typing = index == required.lastIndex) }
+        val numbers = required.indices.filter { required[it].text.any(Char::isDigit) }
         val hits = ArrayList<SearchHit<T>>()
         for (index in values.indices) {
             val fieldsHere = folded[index]
@@ -77,26 +73,47 @@ internal class SearchIndex<T>(values: List<T>, fields: (T) -> List<String>) {
                 hits += SearchHit(values[index], fieldsHere.minOf { wholeTextRank(it, query) })
                 continue
             }
-            wordRank(tokenIds[index], costs)?.let { hits += SearchHit(values[index], it) }
+            wordRank(tokenIds[index], costs, numbers)?.let { hits += SearchHit(values[index], it) }
         }
         return hits
     }
 
-    private fun wordRank(fields: Array<IntArray>, costs: List<IntArray>): Int? {
+    private fun wordRank(fields: Array<IntArray>, costs: List<IntArray>, numbers: List<Int>): Int? {
         if (costs.isEmpty()) return null
         var total = 0
         var typo = false
-        for (termCosts in costs) {
+        for ((term, termCosts) in costs.withIndex()) {
+            if (numbers.size > 1 && term in numbers) continue
             var best = NO_MATCH
             for (field in fields) best = minOf(best, bestCost(field, termCosts))
             if (best == NO_MATCH) return null
             if (best >= TYPO_COST) typo = true
             total += best
         }
+        if (numbers.size > 1) {
+            // Each typed number needs its own token: `7` and `72` cannot both use `72`.
+            val tokens = fields.flatMap { it.asIterable() }.distinct()
+            total += distinctCost(tokens, numbers.map { costs[it] }, 0, HashSet()) ?: return null
+        }
         // Words spread over several fields, such as two destinations of one service, rank lower.
         val withinOneField = fields.any { field -> costs.all { bestCost(field, it) != NO_MATCH } }
         if (!withinOneField) total += SPREAD_COST
         return (if (typo) TYPO_TIER else WORD_TIER) + total
+    }
+
+    /** Cheapest assignment of distinct tokens to the terms from [term] on, or null. */
+    private fun distinctCost(tokens: List<Int>, costs: List<IntArray>, term: Int, used: MutableSet<Int>): Int? {
+        if (term == costs.size) return 0
+        var best: Int? = null
+        for (token in tokens) {
+            val cost = costs[term][token]
+            if (cost == NO_MATCH || token in used) continue
+            used += token
+            val rest = distinctCost(tokens, costs, term + 1, used)
+            used -= token
+            if (rest != null && (best == null || cost + rest < best)) best = cost + rest
+        }
+        return best
     }
 
     private fun bestCost(tokens: IntArray, costs: IntArray): Int {

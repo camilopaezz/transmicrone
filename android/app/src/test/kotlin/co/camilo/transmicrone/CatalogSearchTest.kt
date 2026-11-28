@@ -60,10 +60,15 @@ class CatalogSearchTest {
 
     @Test fun finishedNumbersKeepTheirValue() {
         // `72` must not answer both `7` and `72`.
-        for (query in listOf("carrera 7 calle 72", "calle 72 carrera 7")) {
+        for ((query, wrong) in listOf(
+            "carrera 7 calle 72" to "CL 72 – KR 81A",
+            "calle 72 carrera 7" to "CL 72 – KR 81A",
+            "carrera 7a calle 7" to "CL 106 - KR 7A",
+        )) {
             val places = runBlocking { repo.search(query, limit = Int.MAX_VALUE) }
-            assertTrue(query, places.none { it.disambiguator == "CL 72 – KR 81A" })
+            assertTrue(query, places.none { it.disambiguator == wrong })
         }
+        assertTrue(runBlocking { repo.search("kr 7a cl 106") }.any { it.disambiguator == "CL 106 - KR 7A" })
         // The last number may still be incomplete.
         assertTrue(runBlocking { repo.search("calle 2") }.any { it.disambiguator.orEmpty().contains("26") })
     }
