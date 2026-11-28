@@ -63,7 +63,8 @@ internal class SearchIndex<T>(values: List<T>, fields: (T) -> List<String>) {
         if (query.isEmpty()) return emptyList()
         val terms = queryTerms(query)
         // Articles only narrow the search when nothing else was typed.
-        val costs = terms.filterNot { it.optional }.ifEmpty { terms }.map(::vocabularyCosts)
+        val required = terms.filterNot { it.optional }.ifEmpty { terms }
+        val costs = required.mapIndexed { index, term -> vocabularyCosts(term, typing = index == required.lastIndex) }
         val hits = ArrayList<SearchHit<T>>()
         for (index in values.indices) {
             val fieldsHere = folded[index]
@@ -102,7 +103,8 @@ internal class SearchIndex<T>(values: List<T>, fields: (T) -> List<String>) {
         return best
     }
 
-    private fun vocabularyCosts(term: Term): IntArray {
+    /** [typing] marks the last word, which may still be incomplete. */
+    private fun vocabularyCosts(term: Term, typing: Boolean): IntArray {
         val raw = term.text
         val isWord = raw.all(Char::isLetter)
         val maxEdits = if (!isWord) 0 else when {
@@ -115,7 +117,8 @@ internal class SearchIndex<T>(values: List<T>, fields: (T) -> List<String>) {
             when {
                 word == raw -> 0
                 word in term.synonyms -> 0
-                word.startsWith(raw) -> 1
+                // A finished number keeps its value: `7` matches `7a` but not `72`.
+                word.startsWith(raw) && (typing || !raw.last().isDigit() || !word[raw.length].isDigit()) -> 1
                 isWord && raw.length >= 4 && word.contains(raw) -> 2
                 maxEdits > 0 && vocabularyIsWord[id] -> typoCost(raw, word, maxEdits)
                 else -> NO_MATCH

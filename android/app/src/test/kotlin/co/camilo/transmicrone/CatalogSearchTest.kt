@@ -58,6 +58,14 @@ class CatalogSearchTest {
         assertTrue(runBlocking { repo.search("zzqqxx") }.isEmpty())
     }
 
+    @Test fun finishedNumbersKeepTheirValue() {
+        // `72` must not answer both `7` and `72`.
+        val places = runBlocking { repo.search("carrera 7 calle 72", limit = Int.MAX_VALUE) }
+        assertTrue(places.none { it.disambiguator == "CL 72 - KR 81A" || it.disambiguator == "CL 72 – KR 81A" })
+        // The last number may still be incomplete.
+        assertTrue(runBlocking { repo.search("calle 2") }.any { it.disambiguator.orEmpty().contains("26") })
+    }
+
     @Test fun codesDoNotMatchAcrossNeighbouringWords() {
         // `KR 3C E 489A13` must not answer the service code `E48`.
         assertTrue(runBlocking { repo.explore("e48").places }.isEmpty())
