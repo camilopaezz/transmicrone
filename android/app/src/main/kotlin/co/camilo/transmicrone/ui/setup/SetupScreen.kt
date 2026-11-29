@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -47,6 +49,7 @@ import co.camilo.transmicrone.R
 import co.camilo.transmicrone.domain.Place
 import co.camilo.transmicrone.domain.PlaceKind
 import co.camilo.transmicrone.domain.ServiceFilter
+import co.camilo.transmicrone.domain.ServicioOption
 import co.camilo.transmicrone.ui.board.ServicioBadge
 import co.camilo.transmicrone.ui.key
 import co.camilo.transmicrone.ui.ServiceDestinationList
@@ -68,8 +71,8 @@ fun SetupScreen(
     val serviceFocus = remember { FocusRequester() }
     // Long service lists get a filter in the header; short ones keep the title.
     val filterable = place != null && place.servicios.size > ServiceFilter.THRESHOLD
-    var serviceQuery by rememberSaveable(place?.placeId) { mutableStateOf("") }
-    val filtering = filterable && serviceQuery.isNotBlank()
+    // Read the query only where it is shown, so typing recomposes the field and the list, not the screen.
+    val serviceQuery = rememberSaveable(place?.placeId) { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
     val repeatedNames = remember(results) { results.groupingBy { it.name }.eachCount() }
     val repeatedLocations = remember(results) {
@@ -126,7 +129,7 @@ fun SetupScreen(
                     onQuery(query)
                     keyboard?.hide()
                 } else if (filterable) FloatingSearchHeader(
-                    serviceQuery, { serviceQuery = it }, stringResource(R.string.setup_service_filter_hint), serviceFocus, onBack,
+                    serviceQuery.value, { serviceQuery.value = it }, stringResource(R.string.setup_service_filter_hint), serviceFocus, onBack,
                 ) {
                     keyboard?.hide()
                 } else FloatingScreenHeader(stringResource(if (isEditing) R.string.edit_board else R.string.add_board),
@@ -202,18 +205,30 @@ fun SetupScreen(
                     val orderedServices = remember(place.servicios, initiallySelected) {
                         place.servicios.sortedBy { if (it.key() in initiallySelected) 0 else 1 }
                     }
-                    val visibleServices = remember(orderedServices, serviceQuery, filtering) {
-                        if (filtering) ServiceFilter.filter(orderedServices, serviceQuery) else orderedServices
+                    val filtering by remember(serviceQuery, filterable) {
+                        derivedStateOf { filterable && serviceQuery.value.isNotBlank() }
                     }
-                    val hiddenSelected = if (filtering) selected.count { key -> visibleServices.none { it.key() == key } } else 0
+                    val visibleServices by remember(orderedServices, serviceQuery, filterable) {
+                        derivedStateOf {
+                            val query = serviceQuery.value
+                            if (filterable && query.isNotBlank()) ServiceFilter.filter(orderedServices, query) else orderedServices
+                        }
+                    }
                     // Each new query starts at its best match instead of wherever the list was.
-                    LaunchedEffect(serviceQuery) { if (filterable) edgeList.scrollToItem(0) }
+                    LaunchedEffect(serviceQuery, filterable) {
+                        if (filterable) snapshotFlow { serviceQuery.value }.collect {
+                            // Already at the top: skip the forced remeasure so new rows compose in the normal frame.
+                            if (edgeList.firstVisibleItemIndex != 0 || edgeList.firstVisibleItemScrollOffset != 0) edgeList.scrollToItem(0)
+                        }
+                    }
                     LazyColumn(Modifier.weight(1f), state = edgeList, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = insets.calculateTopPadding() + 12.dp, bottom = listBottom), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (filtering) {
                             item(key = "filter-status") {
+                                val visibleKeys = visibleServices.mapTo(HashSet()) { it.key() }
                                 ServiceFilterStatus(
-                                    shown = visibleServices.size, total = orderedServices.size, hiddenSelected = hiddenSelected,
-                                    query = serviceQuery.trim(), onShowAll = { serviceQuery = "" },
+                                    shown = visibleServices.size, total = orderedServices.size,
+                                    hiddenSelected = selected.count { it !in visibleKeys },
+                                    query = serviceQuery.value.trim(), onShowAll = { serviceQuery.value = "" },
                                 )
                             }
                         } else item {
@@ -250,26 +265,7 @@ fun SetupScreen(
                         }
                         if (!filtering) item { Text(stringResource(R.string.choose_servicios), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(4.dp)) }
                         items(visibleServices, key = { it.key() }) { option ->
-                            val key = option.key()
-                            val checked = key in selected
-                            val container by animateColorAsState(
-                                if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                                label = "service selection",
-                            )
-                            Surface(
-                                modifier = Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle(key) }),
-                                shape = MaterialTheme.shapes.medium,
-                                color = container,
-                                border = if (checked) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null,
-                            ) {
-                                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    ServicioBadge(option.painted, option.color, containerColor = container)
-                                    Box(Modifier.weight(1f)) {
-                                        ServiceDestinationList(option.destino, R.string.destination_prefix)
-                                    }
-                                    Checkbox(checked = checked, onCheckedChange = null)
-                                }
-                            }
+                            ServiceOptionRow(option, option.key() in selected, onToggle)
                         }
                         if (inlineActions) item(key = "board-actions") { actions() }
                     }
@@ -288,6 +284,30 @@ fun SetupScreen(
         } },
         dismissButton = { TextButton(onClick = { confirmingDelete = false }) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** Skips recomposition while typing a filter unless its own selection changes. */
+@Composable
+private fun ServiceOptionRow(option: ServicioOption, checked: Boolean, onToggle: (String) -> Unit) {
+    val key = option.key()
+    val container by animateColorAsState(
+        if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        label = "service selection",
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle(key) }),
+        shape = MaterialTheme.shapes.medium,
+        color = container,
+        border = if (checked) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null,
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            ServicioBadge(option.painted, option.color, containerColor = container)
+            Box(Modifier.weight(1f)) {
+                ServiceDestinationList(option.destino, R.string.destination_prefix)
+            }
+            Checkbox(checked = checked, onCheckedChange = null)
+        }
+    }
 }
 
 @Composable
