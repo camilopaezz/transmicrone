@@ -7,6 +7,7 @@ import co.camilo.transmicrone.ui.common.FloatingScreenHeader
 import co.camilo.transmicrone.ui.common.FloatingActionPanel
 import co.camilo.transmicrone.ui.common.RequestFailureNotice
 import co.camilo.transmicrone.ui.common.LocalScreenEntered
+import co.camilo.transmicrone.ui.common.SegmentedStackFontScale
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateColorAsState
@@ -28,18 +29,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.ImeAction
 import co.camilo.transmicrone.R
 import co.camilo.transmicrone.domain.Place
 import co.camilo.transmicrone.domain.PlaceKind
+import co.camilo.transmicrone.domain.ServiceFilter
 import co.camilo.transmicrone.ui.board.ServicioBadge
 import co.camilo.transmicrone.ui.key
 import co.camilo.transmicrone.ui.ServiceDestinationList
@@ -58,6 +65,11 @@ fun SetupScreen(
 ) {
     var confirmingDelete by remember(isEditing, editingBoardName) { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }
+    val serviceFocus = remember { FocusRequester() }
+    // Long service lists get a filter in the header; short ones keep the title.
+    val filterable = place != null && place.servicios.size > ServiceFilter.THRESHOLD
+    var serviceQuery by rememberSaveable(place?.placeId) { mutableStateOf("") }
+    val filtering = filterable && serviceQuery.isNotBlank()
     val keyboard = LocalSoftwareKeyboardController.current
     val repeatedNames = remember(results) { results.groupingBy { it.name }.eachCount() }
     val repeatedLocations = remember(results) {
@@ -112,6 +124,10 @@ fun SetupScreen(
             topBar = {
                 if (place == null) FloatingSearchHeader(query, onQuery, stringResource(R.string.search_hint), searchFocus, onBack) {
                     onQuery(query)
+                    keyboard?.hide()
+                } else if (filterable) FloatingSearchHeader(
+                    serviceQuery, { serviceQuery = it }, stringResource(R.string.setup_service_filter_hint), serviceFocus, onBack,
+                ) {
                     keyboard?.hide()
                 } else FloatingScreenHeader(stringResource(if (isEditing) R.string.edit_board else R.string.add_board),
                     stringResource(R.string.back), onBack)
@@ -186,15 +202,28 @@ fun SetupScreen(
                     val orderedServices = remember(place.servicios, initiallySelected) {
                         place.servicios.sortedBy { if (it.key() in initiallySelected) 0 else 1 }
                     }
+                    val visibleServices = remember(orderedServices, serviceQuery, filtering) {
+                        if (filtering) ServiceFilter.filter(orderedServices, serviceQuery) else orderedServices
+                    }
+                    val hiddenSelected = if (filtering) selected.count { key -> visibleServices.none { it.key() == key } } else 0
+                    // Each new query starts at its best match instead of wherever the list was.
+                    LaunchedEffect(serviceQuery) { if (filterable) edgeList.scrollToItem(0) }
                     LazyColumn(Modifier.weight(1f), state = edgeList, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = insets.calculateTopPadding() + 12.dp, bottom = listBottom), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
+                        if (filtering) {
+                            item(key = "filter-status") {
+                                ServiceFilterStatus(
+                                    shown = visibleServices.size, total = orderedServices.size, hiddenSelected = hiddenSelected,
+                                    query = serviceQuery.trim(), onShowAll = { serviceQuery = "" },
+                                )
+                            }
+                        } else item {
                             Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(stringResource(R.string.setup_step_services), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(stringResource(R.string.choose_services_title), style = MaterialTheme.typography.headlineMedium)
                                 Text(stringResource(R.string.setup_services_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        item {
+                        if (!filtering) item {
                             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                                     Text(place.name, style = MaterialTheme.typography.titleMedium)
@@ -208,7 +237,7 @@ fun SetupScreen(
                                 }
                             }
                         }
-                        item {
+                        if (!filtering) item {
                             OutlinedTextField(
                                 value = customName, onValueChange = onCustomName,
                                 modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -219,8 +248,8 @@ fun SetupScreen(
                                 keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
                             )
                         }
-                        item { Text(stringResource(R.string.choose_servicios), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(4.dp)) }
-                        items(orderedServices, key = { it.key() }) { option ->
+                        if (!filtering) item { Text(stringResource(R.string.choose_servicios), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(4.dp)) }
+                        items(visibleServices, key = { it.key() }) { option ->
                             val key = option.key()
                             val checked = key in selected
                             val container by animateColorAsState(
@@ -280,6 +309,40 @@ private fun PlaceRow(place: Place, leadWithAddress: Boolean = false, showCode: B
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Result count, selections the query hides, and the no-match message. */
+@Composable
+private fun ServiceFilterStatus(shown: Int, total: Int, hiddenSelected: Int, query: String, onShowAll: () -> Unit) {
+    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            if (shown == 0) stringResource(R.string.setup_service_filter_empty, query)
+            else pluralStringResource(R.plurals.setup_service_filter_count, total, shown, total),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        if (hiddenSelected > 0 || shown == 0) {
+            val note: @Composable (Modifier) -> Unit = { modifier ->
+                if (hiddenSelected > 0) Text(
+                    pluralStringResource(R.plurals.setup_service_filter_hidden, hiddenSelected, hiddenSelected),
+                    style = MaterialTheme.typography.bodyMedium, modifier = modifier,
+                )
+            }
+            val action: @Composable () -> Unit = {
+                TextButton(onClick = onShowAll, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(if (shown == 0) R.string.clear_search else R.string.setup_service_filter_show_all))
+                }
+            }
+            // Large text stacks the action so the note keeps the full width, as in Ajustes.
+            if (LocalDensity.current.fontScale >= SegmentedStackFontScale) Column(horizontalAlignment = Alignment.End) {
+                note(Modifier.fillMaxWidth())
+                action()
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                if (hiddenSelected > 0) note(Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                action()
+            }
         }
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import co.camilo.transmicrone.domain.Place
 import co.camilo.transmicrone.domain.PlaceKind
@@ -133,5 +134,30 @@ class SetupUiTest {
         compose.onNode(hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("León XIII"))
         compose.onNodeWithText("León XIII").performClick()
         compose.runOnIdle { assertEquals(place, picked) }
+    }
+
+    @Test
+    fun longServiceListsFilterByCodeOrDestinationAndKeepHiddenSelections() {
+        val fillers = (1..12).map { ServicioOption("16-$it", "Barrio $it", listOf(20000 + it), null) }
+        val k86 = ServicioOption("K86", "Aeropuerto", listOf(13300), null)
+        val longPlace = place.copy(servicios = listOf(service) + fillers + k86)
+        val selected = setOf(service.key())
+        compose.setContent {
+            TransmicroneTheme {
+                SetupScreen("", emptyList(), longPlace, selected, true, false,
+                    onQuery = {}, onPick = {}, onToggle = {}, onSave = {}, onBack = {})
+            }
+        }
+        compose.onNodeWithText("Agregar tablero").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Servicio o destino").performTextInput("aero")
+        compose.onNodeWithText("1 de 14 servicios").assertIsDisplayed()
+        compose.onNodeWithText("Aeropuerto").assertIsDisplayed()
+        compose.onNodeWithText("Barrio 1").assertDoesNotExist()
+        compose.onNodeWithText("1 seleccionado no aparece en la búsqueda").assertIsDisplayed()
+        compose.onNodeWithText("Ver todos").performClick()
+        compose.onNodeWithText("¿Qué servicios tomas?").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Servicio o destino").performTextInput("zzz")
+        compose.onNodeWithText("Ningún servicio coincide con «zzz».").assertIsDisplayed()
     }
 }
