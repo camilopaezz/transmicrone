@@ -22,11 +22,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-// CI emulators can take well over 5 s to focus the window and show the IME.
+// Slow emulators can take several seconds to focus the window and show the IME.
 private const val KEYBOARD_TIMEOUT_MS = 20_000L
 
 class SetupKeyboardTest {
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    // Wake the device before the compose rule launches the activity.
+    @get:Rule(order = 0) val awake = AwakeDeviceRule()
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun waitForWindowFocus() {
+        try {
+            compose.waitUntil(KEYBOARD_TIMEOUT_MS) { compose.activity.hasWindowFocus() }
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("Test window never took focus; ${awake.focusedWindow()}", e)
+        }
+    }
+
+    private fun waitForKeyboard() = compose.waitUntil(KEYBOARD_TIMEOUT_MS) {
+        ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
+            ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    }
 
     @Test
     fun editingSearchShowsResultsAboveOpenKeyboard() {
@@ -42,15 +57,12 @@ class SetupKeyboardTest {
                     isEditing = true, editingBoardName = "León XIII")
             }
         }
-        compose.waitUntil(KEYBOARD_TIMEOUT_MS) { compose.activity.hasWindowFocus() }
+        waitForWindowFocus()
         // Invoke the field's click without touch coordinates that can move
         // while the automatically requested keyboard resizes the layout.
         compose.onNodeWithText("leon xii").performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.onNodeWithText("leon xii").assertIsFocused()
-        compose.waitUntil(KEYBOARD_TIMEOUT_MS) {
-            ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
-                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        }
+        waitForKeyboard()
         compose.onNodeWithText("leon xii").assertIsDisplayed()
         compose.onNodeWithText("León XIII").assertIsDisplayed()
     }
@@ -72,12 +84,10 @@ class SetupKeyboardTest {
             SetupScreen("", emptyList(), place, setOf(service.key()), true, false,
                 {}, {}, {}, {}, {}, isEditing = true, snackbarHostState = host)
         } }
+        waitForWindowFocus()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Nombre del tablero (opcional)"))
         compose.onNodeWithText("Nombre del tablero (opcional)").performClick()
-        compose.waitUntil(KEYBOARD_TIMEOUT_MS) {
-            ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
-                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        }
+        waitForKeyboard()
         compose.onNodeWithTag("scroll-edge-bottom").assertDoesNotExist()
         compose.onNodeWithText("Nombre del tablero (opcional)").assertIsDisplayed()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Guardar tablero"))
