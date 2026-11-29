@@ -139,7 +139,15 @@ jobs:
           profile: pixel_6
           disable-animations: true
           working-directory: android
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          # Keyboard tests need the test window to hold input focus. Keep the
+          # screen on and unlocked, and hide ANR dialogs, which slow emulators
+          # raise for System UI and which take focus from the test activity.
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb shell svc power stayon true
+            adb shell settings put system screen_off_timeout 2147483647
+            adb shell wm dismiss-keyguard
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest
       - name: Upload device-test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
