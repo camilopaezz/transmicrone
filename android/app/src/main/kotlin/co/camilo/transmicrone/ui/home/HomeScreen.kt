@@ -84,6 +84,9 @@ import co.camilo.transmicrone.ui.common.floatingHeaderPadding
 import co.camilo.transmicrone.ui.common.FloatingScaffold
 import co.camilo.transmicrone.ui.common.FloatingControlSurface
 import co.camilo.transmicrone.ui.common.MorphContent
+import co.camilo.transmicrone.ui.common.HeaderTitleKey
+import co.camilo.transmicrone.ui.common.LocalNavPeer
+import co.camilo.transmicrone.ui.Screen
 import co.camilo.transmicrone.ui.common.navQuickEnterExit
 import co.camilo.transmicrone.ui.common.relativeTime
 
@@ -542,21 +545,27 @@ private fun FloatingHomeHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (compact) FloatingControlSurface {
-            Row {
+        // The capsule the rider tapped grows into the next screen's title: search and settings
+        // leave from the actions capsule, board setup from the leading one.
+        val peer = LocalNavPeer.current
+        val titleOnActions = peer != Screen.SETUP
+        val leadingKey = if (titleOnActions) null else HeaderTitleKey
+        val leadingFade = if (titleOnActions) Modifier.navQuickEnterExit() else Modifier
+        if (compact) FloatingControlSurface(leadingFade, sharedKey = leadingKey) {
+            MorphContent(enabled = leadingKey != null) { Row {
                 IconButton(onClick = onAdd, modifier = Modifier.size(FloatingHeaderHeight)) {
                     Icon(Icons.Default.Add, stringResource(R.string.add_board))
                 }
                 IconButton(onClick = onEdit, modifier = Modifier.size(FloatingHeaderHeight)) {
                     Icon(Icons.Default.Edit, stringResource(R.string.edit_board))
                 }
-            }
-        } else FloatingControlSurface(Modifier.navQuickEnterExit()
+            } }
+        } else FloatingControlSurface(leadingFade
             .then(if (boardName != null) Modifier.widthIn(max = capsuleWidth) else Modifier)
             .then(if (boardName != null) Modifier.clickable(onClickLabel = chooseLabel, onClick = onChoose)
                 .semantics { contentDescription = "$chooseLabel, $boardName, $pageLabel" } else Modifier)
-            .testTag("home-title-capsule")) {
-            Column(Modifier.heightIn(min = FloatingHeaderHeight).padding(horizontal = 18.dp, vertical = 12.dp),
+            .testTag("home-title-capsule"), sharedKey = leadingKey) {
+            MorphContent(enabled = leadingKey != null) { Column(Modifier.heightIn(min = FloatingHeaderHeight).padding(horizontal = 18.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.Center) {
                 Crossfade(label, animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(), label = "homeHeaderTitle") { text ->
                     Text(text, style = MaterialTheme.typography.titleMedium, maxLines = if (boardName != null) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
@@ -565,10 +574,11 @@ private fun FloatingHomeHeader(
                     Text(stringResource(R.string.sample_data), style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary)
                 }
-            }
+            } }
         }
-        FloatingControlSurface(sharedKey = "search-capsule") {
-            MorphContent {
+        FloatingControlSurface(if (titleOnActions) Modifier else Modifier.navQuickEnterExit(),
+            sharedKey = if (titleOnActions) HeaderTitleKey else null) {
+            MorphContent(enabled = titleOnActions) {
                 Row {
                     IconButton(onClick = onSearch, modifier = Modifier.size(FloatingHeaderHeight)) {
                         Icon(Icons.Default.Search, stringResource(R.string.catalog_search))

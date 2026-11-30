@@ -16,11 +16,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import co.camilo.transmicrone.ui.Screen
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }
 
 val LocalNavAnimatedScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/** The screen being left or entered alongside this one; null once navigation settles. */
+val LocalNavPeer = compositionLocalOf<Screen?> { null }
+
+/**
+ * Header slots that persist across screens. The title capsule (title, search field, or the home
+ * capsule that was tapped) morphs into the next screen's title capsule; the back circle stays put
+ * between pushed screens.
+ */
+internal const val HeaderTitleKey = "header-title"
+internal const val HeaderBackKey = "header-back"
 
 @Composable
 internal fun rememberSharedMorphEnabled(): Boolean {

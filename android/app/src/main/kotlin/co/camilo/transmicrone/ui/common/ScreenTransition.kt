@@ -114,6 +114,9 @@ fun ScreenTransition(state: UiState, content: @Composable (UiState) -> Unit) {
         ) { displayedState ->
             val visibilityScope = this
             val current = displayedState.destinationKey() == state.destinationKey()
+            // The screen on the other side of this navigation, so headers can pick which capsule morphs.
+            val peer = listOf(navigation.currentState, navigation.targetState)
+                .firstOrNull { it.destinationKey() != displayedState.destinationKey() }?.screen
             // Retain the departing snapshot through the animation, but prevent stale actions and
             // duplicate accessibility nodes while both screens are composed.
             Box(Modifier.fillMaxSize().then(if (current) Modifier else Modifier
@@ -126,6 +129,7 @@ fun ScreenTransition(state: UiState, content: @Composable (UiState) -> Unit) {
                 CompositionLocalProvider(
                     LocalSharedTransitionScope provides sharedScope,
                     LocalNavAnimatedScope provides visibilityScope,
+                    LocalNavPeer provides peer,
                     LocalScreenEntered provides (current &&
                         transition.currentState == EnterExitState.Visible &&
                         transition.targetState == EnterExitState.Visible &&
