@@ -5,7 +5,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -31,18 +30,13 @@ internal fun FloatingSearchHeader(
     hint: String,
     focusRequester: FocusRequester,
     onBack: () -> Unit,
-    sharedKey: Any? = null,
     onSearch: () -> Unit,
 ) {
     Row(Modifier.floatingHeaderPadding(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FloatingControlSurface(Modifier.navQuickEnterExit()) {
-            IconButton(onClick = onBack, modifier = Modifier.size(FloatingHeaderHeight)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
-            }
-        }
-        FloatingControlSurface(Modifier.weight(1f), sharedKey = sharedKey) {
-            MorphContent(Modifier.fillMaxWidth(), enabled = sharedKey != null) {
+        FloatingBackButton(stringResource(R.string.back), onBack)
+        FloatingControlSurface(Modifier.weight(1f), sharedKey = HeaderTitleKey) {
+            MorphContent(Modifier.fillMaxWidth()) {
                 TextField(
                     value = query, onValueChange = onQuery,
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).semantics { contentDescription = hint },

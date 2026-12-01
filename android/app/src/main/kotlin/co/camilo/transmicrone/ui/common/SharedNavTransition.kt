@@ -16,11 +16,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import co.camilo.transmicrone.ui.Screen
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }
 
 val LocalNavAnimatedScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/** The screen being left or entered alongside this one; null once navigation settles. */
+val LocalNavPeer = compositionLocalOf<Screen?> { null }
+
+/**
+ * Header slots that persist across screens. The title capsule (title, search field, or the home
+ * capsule that was tapped) morphs into the next screen's title capsule; the back circle stays put
+ * between pushed screens.
+ */
+internal const val HeaderTitleKey = "header-title"
+internal const val HeaderBackKey = "header-back"
+
+/** Whether system animations allow the header morph. ScreenTransition observes the setting once for every capsule. */
+val LocalMorphEnabled = compositionLocalOf { true }
 
 @Composable
 internal fun rememberSharedMorphEnabled(): Boolean {
@@ -47,7 +62,7 @@ internal fun rememberSharedMorphEnabled(): Boolean {
 internal fun MorphContent(modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable () -> Unit) {
     val shared = LocalSharedTransitionScope.current
     val visibility = LocalNavAnimatedScope.current
-    val active = enabled && shared != null && visibility != null && rememberSharedMorphEnabled()
+    val active = enabled && shared != null && visibility != null && LocalMorphEnabled.current
     // Outgoing icons leave first; incoming content waits until the capsule is ~40% of the way there.
     val morph = if (active) with(shared!!) { Modifier.skipToLookaheadSize() }.then(with(visibility!!) {
         Modifier.animateEnterExit(enter = fadeIn(tween(180, delayMillis = 170)), exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()))
@@ -59,7 +74,7 @@ internal fun MorphContent(modifier: Modifier = Modifier, enabled: Boolean = true
 @Composable
 internal fun Modifier.navQuickEnterExit(): Modifier {
     val visibility = LocalNavAnimatedScope.current
-    if (visibility == null || !rememberSharedMorphEnabled()) return this
+    if (visibility == null || !LocalMorphEnabled.current) return this
     return with(visibility) {
         this@navQuickEnterExit.animateEnterExit(enter = fadeIn(tween(120, delayMillis = 90)), exit = fadeOut(tween(50)))
     }

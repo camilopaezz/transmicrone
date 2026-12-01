@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import co.camilo.transmicrone.ui.Screen
 import dev.chrisbanes.haze.*
 
 internal val FloatingHeaderHeight = 52.dp
@@ -133,7 +134,7 @@ internal fun FloatingControlSurface(
 ) {
     val shared = LocalSharedTransitionScope.current
     val visibility = LocalNavAnimatedScope.current
-    val morphEnabled = rememberSharedMorphEnabled()
+    val morphEnabled = LocalMorphEnabled.current
     // The overlay has no haze source; keep the solid fallback until the morph settles.
     val source = if (blurred && !(sharedKey != null && shared?.isTransitionActive == true)) backdrop else null
     val colors = MaterialTheme.colorScheme
@@ -177,6 +178,18 @@ internal fun FloatingControlSurface(
     )
 }
 
+/** Holds still between pushed screens; fades in and out against home, which has no back circle. */
+@Composable
+internal fun FloatingBackButton(label: String, onBack: () -> Unit) {
+    val fromHome = LocalNavPeer.current == Screen.HOME
+    FloatingControlSurface(if (fromHome) Modifier.navQuickEnterExit() else Modifier,
+        sharedKey = if (fromHome) null else HeaderBackKey) {
+        IconButton(onClick = onBack, modifier = Modifier.size(FloatingHeaderHeight)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, label)
+        }
+    }
+}
+
 @Composable
 internal fun FloatingScreenHeader(title: String, backLabel: String, onBack: () -> Unit) {
     Row(
@@ -184,15 +197,13 @@ internal fun FloatingScreenHeader(title: String, backLabel: String, onBack: () -
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        FloatingControlSurface {
-            IconButton(onClick = onBack, modifier = Modifier.size(FloatingHeaderHeight)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, backLabel)
-            }
-        }
-        FloatingControlSurface(Modifier.weight(1f, fill = false)) {
-            Box(Modifier.heightIn(min = FloatingHeaderHeight).padding(horizontal = 16.dp, vertical = 12.dp),
-                contentAlignment = Alignment.CenterStart) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
+        FloatingBackButton(backLabel, onBack)
+        FloatingControlSurface(Modifier.weight(1f, fill = false), sharedKey = HeaderTitleKey) {
+            MorphContent {
+                Box(Modifier.heightIn(min = FloatingHeaderHeight).padding(horizontal = 16.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.CenterStart) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                }
             }
         }
     }
