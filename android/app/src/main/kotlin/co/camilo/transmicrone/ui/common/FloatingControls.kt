@@ -134,7 +134,7 @@ internal fun FloatingControlSurface(
 ) {
     val shared = LocalSharedTransitionScope.current
     val visibility = LocalNavAnimatedScope.current
-    val morphEnabled = rememberSharedMorphEnabled()
+    val morphEnabled = LocalMorphEnabled.current
     // The overlay has no haze source; keep the solid fallback until the morph settles.
     val source = if (blurred && !(sharedKey != null && shared?.isTransitionActive == true)) backdrop else null
     val colors = MaterialTheme.colorScheme

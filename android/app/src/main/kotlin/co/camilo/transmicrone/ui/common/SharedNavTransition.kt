@@ -34,6 +34,9 @@ val LocalNavPeer = compositionLocalOf<Screen?> { null }
 internal const val HeaderTitleKey = "header-title"
 internal const val HeaderBackKey = "header-back"
 
+/** Whether system animations allow the header morph. ScreenTransition observes the setting once for every capsule. */
+val LocalMorphEnabled = compositionLocalOf { true }
+
 @Composable
 internal fun rememberSharedMorphEnabled(): Boolean {
     val context = LocalContext.current
@@ -59,7 +62,7 @@ internal fun rememberSharedMorphEnabled(): Boolean {
 internal fun MorphContent(modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable () -> Unit) {
     val shared = LocalSharedTransitionScope.current
     val visibility = LocalNavAnimatedScope.current
-    val active = enabled && shared != null && visibility != null && rememberSharedMorphEnabled()
+    val active = enabled && shared != null && visibility != null && LocalMorphEnabled.current
     // Outgoing icons leave first; incoming content waits until the capsule is ~40% of the way there.
     val morph = if (active) with(shared!!) { Modifier.skipToLookaheadSize() }.then(with(visibility!!) {
         Modifier.animateEnterExit(enter = fadeIn(tween(180, delayMillis = 170)), exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()))
@@ -71,7 +74,7 @@ internal fun MorphContent(modifier: Modifier = Modifier, enabled: Boolean = true
 @Composable
 internal fun Modifier.navQuickEnterExit(): Modifier {
     val visibility = LocalNavAnimatedScope.current
-    if (visibility == null || !rememberSharedMorphEnabled()) return this
+    if (visibility == null || !LocalMorphEnabled.current) return this
     return with(visibility) {
         this@navQuickEnterExit.animateEnterExit(enter = fadeIn(tween(120, delayMillis = 90)), exit = fadeOut(tween(50)))
     }
