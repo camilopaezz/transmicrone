@@ -168,7 +168,9 @@ Files under the bucket's `catalog/` prefix:
 - `versions/<version>/manifest.json`: immutable candidate manifest, including
   schema versions, artifact URLs, checksums, build time, and content digest.
 - `observations/<version>/responses.tar.gz`: original source response bodies,
-  request metadata, and errors, including all route-detail variants and GTFS.
+  request metadata, and errors, including all route-detail variants. The GTFS
+  archive body is left out; its request metadata, with URL, size, and SHA-256,
+  stays in the archive and is listed in the report's `r2_omitted_bodies`.
 - `observations/<version>/report.json`: immutable source validation and added,
   removed, and changed record identities, with before/after examples. It is
   saved before promotion; a `ready` state means the assessment approved it.
@@ -244,9 +246,23 @@ close. A partial archive cannot hide the intact loose response files from the
 artifact fallback. Both the response archive and assessment report must reach
 R2 before the published pointer can change.
 
-Workflow artifacts retain reports, the candidate, and full responses for 30 days;
-R2 objects currently have no automatic deletion policy. GitHub artifacts also
-include loose response files so a timeout before archiving does not discard them.
+Workflow artifacts retain reports, the candidate, and full responses, including
+the GTFS archive, for 30 days. GitHub artifacts also include loose response files
+so a timeout before archiving does not discard them.
+
+R2 objects have no automatic deletion policy, so the R2 response archive omits
+the GTFS body. A dated GTFS archive is about 160 MB and already compressed; it
+made up nearly all of each run's R2 growth. Each run now adds a few megabytes.
+Runs before December 2026 stored the GTFS body in R2.
+
+Nothing reads `observations/<version>/` after the run that writes it; it is
+audit evidence. Publication reads only `current.json`, the source catalog it
+names, and `latest-observation.json`. Older `versions/` objects stay: an
+unchanged catalog keeps `current.json` pointing at an earlier version, which
+Android downloads. R2 lifecycle rules match by key prefix only, so a rule on
+`catalog/observations/` would also delete each run's `report.json` and
+`publication.json`. No lifecycle rule is configured. Remove old response
+archives by deleting `observations/<version>/responses.tar.gz` keys individually.
 
 ## Android downloads
 
