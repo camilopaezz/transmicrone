@@ -49,13 +49,27 @@ def verify_public(obj: dict) -> None:
             raise RuntimeError('Public catalog download checksum mismatch')
 
 
-def archive_responses(directory: Path, destination: Path) -> None:
-    """Only expose the final filename after the archive is fully closed."""
+def gtfs_bodies(directory: Path) -> list[dict]:
+    """Captured GTFS archives: about 160 MB each, already compressed."""
+    found = []
+    for path in sorted(directory.glob('response-*.json')):
+        metadata = json.loads(path.read_text())
+        if metadata.get('body') and metadata['url'].split('?')[0].endswith('.zip'):
+            found.append({key: metadata.get(key) for key in ('body', 'url', 'bytes', 'sha256')})
+    return found
+
+
+def archive_responses(directory: Path, destination: Path, omit: frozenset[str] = frozenset()) -> None:
+    """Only expose the final filename after the archive is fully closed.
+
+    Bodies named in omit are left out; their metadata files stay.
+    """
     destination.unlink(missing_ok=True)
     temporary = destination.with_suffix(destination.suffix + '.partial')
+    skip = lambda info: None if Path(info.name).name in omit else info
     try:
         with tarfile.open(temporary, 'w:gz') as archive:
-            archive.add(directory, arcname='responses')
+            archive.add(directory, arcname='responses', filter=skip)
         temporary.replace(destination)
     finally:
         temporary.unlink(missing_ok=True)
@@ -438,7 +452,13 @@ def main():
                 archive_responses(out / 'responses', out / 'responses.tar.gz')
             if store:
                 if (out / 'responses.tar.gz').exists():
-                    store.archive(f'observations/{version}/responses.tar.gz', out / 'responses.tar.gz')
+                    # R2 keeps evidence indefinitely, so it gets everything except
+                    # the GTFS archive. The Actions artifact keeps the full set.
+                    omitted = gtfs_bodies(out / 'responses')
+                    report['r2_omitted_bodies'] = omitted
+                    archive_responses(out / 'responses', out / 'r2-responses.tar.gz',
+                                      frozenset(item['body'] for item in omitted))
+                    store.archive(f'observations/{version}/responses.tar.gz', out / 'r2-responses.tar.gz')
                 promote = code == 0 and report.get('promotable', False)
                 if promote and report.get('publication') != 'unchanged':
                     report['publication'] = 'ready'

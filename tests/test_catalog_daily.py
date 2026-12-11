@@ -563,6 +563,33 @@ class ArchiveTests(unittest.TestCase):
                 self.assertEqual(archive.extractfile('responses/response-0001.body').read(), b'complete source response')
 
 
+    def test_r2_archive_omits_gtfs_body_but_keeps_its_metadata(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp) / 'responses'
+            directory.mkdir()
+            responses = {
+                'response-0001': ('https://gis.test/query?f=json', b'{"features": []}'),
+                'response-0002': ('https://storage.test/GTFS_20261210.zip', b'PK large archive'),
+            }
+            for stem, (url, body) in responses.items():
+                (directory / f'{stem}.body').write_bytes(body)
+                (directory / f'{stem}.json').write_text(json.dumps(
+                    {'url': url, 'body': f'{stem}.body', 'bytes': len(body), 'sha256': daily.sha(body)}))
+            (directory / 'response-0003.json').write_text(json.dumps(
+                {'url': 'https://storage.test/GTFS_20261211.zip', 'error': 'timed out'}))
+            omitted = daily.gtfs_bodies(directory)
+            self.assertEqual([item['body'] for item in omitted], ['response-0002.body'])
+            self.assertEqual(omitted[0]['sha256'], daily.sha(b'PK large archive'))
+            destination = Path(temp) / 'r2-responses.tar.gz'
+            daily.archive_responses(directory, destination, frozenset(item['body'] for item in omitted))
+            with daily.tarfile.open(destination) as archive:
+                names = set(archive.getnames())
+            self.assertIn('responses/response-0001.body', names)
+            self.assertIn('responses/response-0002.json', names)
+            self.assertNotIn('responses/response-0002.body', names)
+            self.assertTrue((directory / 'response-0002.body').exists())
+
+
 class PublicDownloadTests(unittest.TestCase):
     def test_identifies_publisher_to_public_download_host(self):
         raw = b'catalog bytes'
