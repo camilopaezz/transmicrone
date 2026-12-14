@@ -1,1 +1,1 @@
-# Debug-first personal build. Release minify is off.
+# Library consumer rules cover Compose, kotlinx-serialization, OkHttp, and DataStore.
