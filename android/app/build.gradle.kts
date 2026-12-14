@@ -95,7 +95,9 @@ android {
     buildTypes {
         release {
             if (signingConfigured) signingConfig = signingConfigs.getByName("permanentRelease")
-            isMinifyEnabled = false
+            // R8 optimizes Compose and library bytecode; without it every frame runs unoptimized code.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

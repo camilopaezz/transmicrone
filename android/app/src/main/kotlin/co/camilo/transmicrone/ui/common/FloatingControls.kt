@@ -34,6 +34,9 @@ import dev.chrisbanes.haze.*
 
 internal val FloatingHeaderHeight = 52.dp
 
+/** A 20 dp blur hides downsampling, so glass blurs a reduced copy of the backdrop instead of every pixel. */
+internal val GlassInputScale = HazeInputScale.Auto
+
 private val LocalFloatingInsets = compositionLocalOf<WindowInsets> { WindowInsets(0, 0, 0, 0) }
 
 @Composable
@@ -112,6 +115,7 @@ internal fun FloatingEdgeBand(backdrop: HazeState, top: Boolean, alpha: Float, h
         backgroundColor = surface, tint = HazeTint(Color.Transparent), blurRadius = 20.dp, noiseFactor = 0f,
     )) {
         this.alpha = alpha
+        inputScale = GlassInputScale
         // Fade a uniform blur with a mask; progressive blur shaders crash software-rendered GPUs (CI emulators).
         // Keep edge-clamped samples beneath the stronger scrim; the inner half stays sharp.
         mask = Brush.verticalGradient(*if (top) arrayOf(0f to Color.Black, .5f to Color.Transparent)
@@ -167,7 +171,7 @@ internal fun FloatingControlSurface(
             noiseFactor = 0f,
             fallbackTint = HazeTint(colors.surfaceContainerHigh.copy(alpha = .94f)),
         ),
-    ) else Modifier
+    ) { inputScale = GlassInputScale } else Modifier
     Surface(
         modifier = modifier.then(sharedModifier).then(effect),
         shape = shape,
