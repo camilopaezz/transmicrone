@@ -53,7 +53,7 @@ class GlassBudgetTest {
         compose.waitForIdle()
         val found = effects()
         assertEquals("$screen: glass effects", expected, found.size)
-        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val root = compose.onAllNodes(isRoot()).fetchSemanticsNodes().first().boundsInRoot
         val density = compose.density.density
         found.forEach { node ->
             val bounds = node.boundsInRoot
@@ -81,12 +81,14 @@ class GlassBudgetTest {
         compose.mainClock.advanceTimeBy(6_000)
         // Brand capsule, search/settings capsule, dock.
         audit("home-top", expect(blur, 3))
-        compose.onNodeWithTag("arrival-viewport").performScrollToIndex(18)
-        audit("home-scrolled", expect(blur, 3))
         // The board picker is its own window and has no source: solid fill, no effect.
-        compose.onNodeWithTag("home-title-capsule").performClick()
+        compose.onNodeWithTag("board-title-selector").performTouchInput { click(center) }
         compose.onNodeWithTag("board-picker-list").assertExists()
         audit("home-picker", expect(blur, 3))
+        compose.onAllNodes(isSelectable() and hasAnyAncestor(hasTestTag("board-picker-list")))[0].performClick()
+        compose.onNodeWithTag("board-picker-list").assertDoesNotExist()
+        compose.onNodeWithTag("arrival-viewport").performScrollToIndex(18)
+        audit("home-scrolled", expect(blur, 3))
     }
 
     @Test fun homeWithinBudget() { assumeBlur(); home(true) }
@@ -142,11 +144,16 @@ class GlassBudgetTest {
     @Test fun placeDetailsWithoutBlur() = placeDetails(false)
 
     private fun setup(blur: Boolean) {
-        screens(blur) { SetupScreen("Estación", places, null, emptySet(), true, false, {}, {}, {}, {}, {}) }
+        val picked = mutableStateOf<Place?>(null)
+        screens(blur) {
+            val chosen = picked.value
+            if (chosen == null) SetupScreen("Estación", places, null, emptySet(), true, false, {}, {}, {}, {}, {})
+            else SetupScreen("", emptyList(), chosen, setOf(chosen.servicios.first().key()), true, false, {}, {}, {}, {}, {})
+        }
         audit("setup-place-top", expect(blur, 2))
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Estación 29"))
         audit("setup-place-scrolled", expect(blur, 2))
-        screens(blur) { SetupScreen("", emptyList(), place, setOf(place.servicios.first().key()), true, false, {}, {}, {}, {}, {}) }
+        compose.runOnIdle { picked.value = place }
         // Back circle, title capsule, save panel.
         audit("setup-services-top", expect(blur, 3))
         compose.onNode(hasScrollAction()).performScrollToIndex(8)
