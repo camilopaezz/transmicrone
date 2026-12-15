@@ -35,7 +35,8 @@ import dev.chrisbanes.haze.*
 internal val FloatingHeaderHeight = 52.dp
 
 /** A 20 dp blur hides downsampling, so glass blurs a reduced copy of the backdrop instead of every pixel. */
-internal val GlassInputScale = HazeInputScale.Auto
+private val LocalGlassInputScale = staticCompositionLocalOf<HazeInputScale> { HazeInputScale.Auto }
+private val ArrivalGlassScale = HazeInputScale.Fixed(.16f)
 
 private val LocalFloatingInsets = compositionLocalOf<WindowInsets> { WindowInsets(0, 0, 0, 0) }
 
@@ -60,6 +61,7 @@ internal fun FloatingScaffold(
     floatingActionButton: @Composable () -> Unit = {},
     floatingActionButtonPosition: FabPosition = FabPosition.End,
     backdrop: HazeState = rememberHazeState(),
+    optimizeForArrivals: Boolean = false,
     topEdgeVisible: () -> Boolean = { true },
     bottomEdgeBlur: Boolean = false,
     bottomEdgeVisible: () -> Boolean = { true },
@@ -68,7 +70,14 @@ internal fun FloatingScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val statusHeight = contentWindowInsets.asPaddingValues().calculateTopPadding()
-    CompositionLocalProvider(LocalBackdrop provides backdrop, LocalFloatingInsets provides contentWindowInsets) {
+    // The arrivals list moves behind several controls at once. Keep the capsule blur,
+    // but avoid replaying the list into full-width blur passes for the fading edges.
+    val edgeBackdrop = backdrop.takeUnless { optimizeForArrivals }
+    CompositionLocalProvider(
+        LocalBackdrop provides backdrop,
+        LocalFloatingInsets provides contentWindowInsets,
+        LocalGlassInputScale provides if (optimizeForArrivals) ArrivalGlassScale else HazeInputScale.Auto,
+    ) {
         Scaffold(
             topBar = topBar, bottomBar = bottomBar, snackbarHost = snackbarHost,
             floatingActionButton = floatingActionButton,
@@ -85,9 +94,9 @@ internal fun FloatingScaffold(
                         bottom = padding.calculateBottomPadding(),
                     ))
                 }
-                ScrollEdgeBand(backdrop, true, topEdgeVisible(),
+                ScrollEdgeBand(edgeBackdrop, true, topEdgeVisible(),
                     (padding.calculateTopPadding() - statusHeight).coerceAtLeast(0.dp) + 20.dp, Modifier.align(Alignment.TopCenter))
-                if (bottomEdgeBlur) ScrollEdgeBand(backdrop, false, bottomEdgeVisible(),
+                if (bottomEdgeBlur) ScrollEdgeBand(edgeBackdrop, false, bottomEdgeVisible(),
                     maxOf(bottomEdgeHeight, padding.calculateBottomPadding()) + 20.dp, Modifier.align(Alignment.BottomCenter))
             }
         }
@@ -97,13 +106,13 @@ internal fun FloatingScaffold(
 /** Draw-only siblings of the source, so controls and bands cannot feed back into the blur. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ScrollEdgeBand(backdrop: HazeState, top: Boolean, visible: Boolean, height: Dp, modifier: Modifier) {
+private fun ScrollEdgeBand(backdrop: HazeState?, top: Boolean, visible: Boolean, height: Dp, modifier: Modifier) {
     val alpha by animateFloatAsState(if (visible) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec(), label = "edgeBlur")
     FloatingEdgeBand(backdrop, top, alpha, height, modifier, if (top) "scroll-edge-top" else "scroll-edge-bottom")
 }
 
 @Composable
-internal fun FloatingEdgeBand(backdrop: HazeState, top: Boolean, alpha: Float, height: Dp, modifier: Modifier, tag: String) {
+internal fun FloatingEdgeBand(backdrop: HazeState?, top: Boolean, alpha: Float, height: Dp, modifier: Modifier, tag: String) {
     if (alpha <= 0f) return
     val surface = MaterialTheme.colorScheme.surface
     val gradient = Brush.verticalGradient(*if (top) arrayOf(
@@ -111,11 +120,11 @@ internal fun FloatingEdgeBand(backdrop: HazeState, top: Boolean, alpha: Float, h
     ) else arrayOf(
         0f to Color.Transparent, .65f to surface.copy(alpha = .6f * alpha), 1f to surface.copy(alpha = alpha),
     ))
-    val effect = if (Build.VERSION.SDK_INT >= 31) Modifier.hazeEffect(backdrop, HazeStyle(
+    val effect = if (backdrop != null && Build.VERSION.SDK_INT >= 31) Modifier.hazeEffect(backdrop, HazeStyle(
         backgroundColor = surface, tint = HazeTint(Color.Transparent), blurRadius = 20.dp, noiseFactor = 0f,
     )) {
         this.alpha = alpha
-        inputScale = GlassInputScale
+        inputScale = HazeInputScale.Auto
         // Fade a uniform blur with a mask; progressive blur shaders crash software-rendered GPUs (CI emulators).
         // Keep edge-clamped samples beneath the stronger scrim; the inner half stays sharp.
         mask = Brush.verticalGradient(*if (top) arrayOf(0f to Color.Black, .5f to Color.Transparent)
@@ -162,6 +171,7 @@ internal fun FloatingControlSurface(
             clipInOverlayDuringTransition = OverlayClip(shape),
         )
     } else Modifier
+    val scale = LocalGlassInputScale.current
     val effect = if (source != null) Modifier.clip(shape).hazeEffect(
         state = source,
         style = HazeStyle(
@@ -171,7 +181,7 @@ internal fun FloatingControlSurface(
             noiseFactor = 0f,
             fallbackTint = HazeTint(colors.surfaceContainerHigh.copy(alpha = .94f)),
         ),
-    ) { inputScale = GlassInputScale } else Modifier
+    ) { inputScale = scale } else Modifier
     Surface(
         modifier = modifier.then(sharedModifier).then(effect),
         shape = shape,

@@ -14,7 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import co.camilo.transmicrone.ui.common.FloatingSnackbarHost
-import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import co.camilo.transmicrone.ui.common.FloatingEdgeBand
 import androidx.compose.ui.draw.alpha
@@ -215,6 +214,7 @@ fun HomeScreen(
             MaterialTheme.motionScheme.defaultSpatialSpec(), label = "addPadding")
         FloatingScaffold(
             backdrop = backdrop,
+            optimizeForArrivals = true,
             topEdgeVisible = { headerEdge },
             bottomEdgeBlur = !compactHeight,
             bottomEdgeVisible = { currentList.canScrollForward },
@@ -287,8 +287,6 @@ fun HomeScreen(
                     val retrying = refreshing && failure != null
                     val quietRefresh = (view.freshness as? Freshness.UpdatingCached)?.quiet == true
                     val pullState = rememberPullToRefreshState()
-                    // The edge reads only this list, never the enclosing scaffold source or its own output.
-                    val arrivalsBackdrop = rememberHazeState()
                     val hasScrolled by remember(listState) { derivedStateOf { listState.canScrollBackward } }
                     val fade by animateFloatAsState(if (hasScrolled) 1f else 0f, label = "listTopFade")
                     var pullStartedAtTop by remember { mutableStateOf(false) }
@@ -386,7 +384,7 @@ fun HomeScreen(
                             if (trackPull || showRequest) snap() else MaterialTheme.motionScheme.fastEffectsSpec(),
                             label = "refreshFade",
                         )
-                        // Scrolled arrivals must keep feeding the fixed top blur during a request.
+                        // Scrolled arrivals must keep sliding under the fixed top fade during a request.
                         // Reveal space only at the top; elsewhere the capsule floats over the list.
                         val listGap = if (hasScrolled) 0.dp else gap
                         Box(Modifier.fillMaxSize().clipToBounds()) {
@@ -401,7 +399,6 @@ fun HomeScreen(
                                     (if (!collapseEnabled) Modifier.fillMaxSize().testTag("arrival-viewport")
                                         else Modifier.arrivalsViewport(contentTop))
                                         .offset { IntOffset(0, listGap.roundToPx()) }
-                                        .hazeSource(arrivalsBackdrop)
                                         .nestedScroll(titleScroll),
                                     state = listState,
                                     header = {
@@ -429,7 +426,7 @@ fun HomeScreen(
                                     },
                                 )
                                 if (hasScrolled && page == visibleIndex && !headerEdge) FloatingEdgeBand(
-                                    arrivalsBackdrop, true, fade, 28.dp,
+                                    null, true, fade, 28.dp,
                                     Modifier.align(Alignment.TopCenter).offset { IntOffset(0, contentTop()) },
                                     "arrival-edge-top",
                                 )
