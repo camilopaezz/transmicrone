@@ -112,7 +112,7 @@ class GlassControlsTest {
     @Test fun edgeBandsPassPhysicalTapsToContent() {
         var taps = 0
         compose.setContent { TransmicroneTheme {
-            FloatingScaffold(topBar = { Box(Modifier.height(80.dp)) }, bottomEdgeBlur = true,
+            FloatingScaffold(topBar = { Box(Modifier.height(80.dp)) }, bottomEdge = true,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0)) {
                 androidx.compose.foundation.lazy.LazyColumn {
                     items(30) { index ->

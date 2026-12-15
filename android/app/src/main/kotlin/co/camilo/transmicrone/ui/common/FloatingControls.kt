@@ -4,7 +4,9 @@ import android.os.Build
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.BorderStroke
@@ -21,12 +23,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import co.camilo.transmicrone.ui.Screen
@@ -34,9 +36,15 @@ import dev.chrisbanes.haze.*
 
 internal val FloatingHeaderHeight = 52.dp
 
-/** A 20 dp blur hides downsampling, so glass blurs a reduced copy of the backdrop instead of every pixel. */
-private val LocalGlassInputScale = staticCompositionLocalOf<HazeInputScale> { HazeInputScale.Auto }
-private val ArrivalGlassScale = HazeInputScale.Fixed(.16f)
+/** Samples about 2.6 % of the backdrop's pixels; a 20 dp blur hides the downsampling. */
+internal val GlassInputScale: HazeInputScale = HazeInputScale.Fixed(.16f)
+internal val GlassBlurRadius = 20.dp
+
+/** Marks every live glass effect so instrumented tests can audit the blur budget. */
+internal val GlassEffectKey = SemanticsPropertyKey<Unit>("GlassEffect")
+
+/** The app-level blur switch: false under Ajustes → Reducir transparencia. */
+val LocalGlassBlurAllowed = staticCompositionLocalOf { true }
 
 private val LocalFloatingInsets = compositionLocalOf<WindowInsets> { WindowInsets(0, 0, 0, 0) }
 
@@ -52,7 +60,11 @@ internal fun Modifier.floatingHorizontalPadding(): Modifier =
 
 private val LocalBackdrop = compositionLocalOf<HazeState?> { null }
 
-/** Captures only screen content, keeping the navigation controls out of the blur source. */
+/**
+ * Captures only screen content, keeping the navigation controls out of the blur source.
+ * The content slot is the screen's only haze source, attached only while blur is enabled;
+ * controls and edge bands are its siblings, so nothing blurs itself.
+ */
 @Composable
 internal fun FloatingScaffold(
     topBar: @Composable () -> Unit = {},
@@ -60,23 +72,20 @@ internal fun FloatingScaffold(
     snackbarHost: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     floatingActionButtonPosition: FabPosition = FabPosition.End,
-    backdrop: HazeState = rememberHazeState(),
-    optimizeForArrivals: Boolean = false,
     topEdgeVisible: () -> Boolean = { true },
-    bottomEdgeBlur: Boolean = false,
+    bottomEdge: Boolean = false,
     bottomEdgeVisible: () -> Boolean = { true },
     bottomEdgeHeight: Dp = 96.dp,
     contentWindowInsets: WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val statusHeight = contentWindowInsets.asPaddingValues().calculateTopPadding()
-    // The arrivals list moves behind several controls at once. Keep the capsule blur,
-    // but avoid replaying the list into full-width blur passes for the fading edges.
-    val edgeBackdrop = backdrop.takeUnless { optimizeForArrivals }
+    // The screen's one blur switch: RenderEffect blur needs API 31, and riders can turn it off.
+    val blurEnabled = Build.VERSION.SDK_INT >= 31 && LocalGlassBlurAllowed.current
+    val backdrop = remember(blurEnabled) { HazeState(blurEnabled) }
     CompositionLocalProvider(
         LocalBackdrop provides backdrop,
         LocalFloatingInsets provides contentWindowInsets,
-        LocalGlassInputScale provides if (optimizeForArrivals) ArrivalGlassScale else HazeInputScale.Auto,
     ) {
         Scaffold(
             topBar = topBar, bottomBar = bottomBar, snackbarHost = snackbarHost,
@@ -86,7 +95,7 @@ internal fun FloatingScaffold(
         ) { padding ->
             // Keep system status icons over a clear background. Only the app controls overlap the list.
             Box(Modifier.fillMaxSize().windowInsetsPadding(contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-                Box(Modifier.fillMaxSize().hazeSource(backdrop)) {
+                Box(Modifier.fillMaxSize().then(if (backdrop.blurEnabled) Modifier.hazeSource(backdrop) else Modifier)) {
                     content(PaddingValues(
                         start = 0.dp,
                         top = (padding.calculateTopPadding() - statusHeight).coerceAtLeast(0.dp),
@@ -94,44 +103,36 @@ internal fun FloatingScaffold(
                         bottom = padding.calculateBottomPadding(),
                     ))
                 }
-                ScrollEdgeBand(edgeBackdrop, true, topEdgeVisible(),
-                    (padding.calculateTopPadding() - statusHeight).coerceAtLeast(0.dp) + 20.dp, Modifier.align(Alignment.TopCenter))
-                if (bottomEdgeBlur) ScrollEdgeBand(edgeBackdrop, false, bottomEdgeVisible(),
-                    maxOf(bottomEdgeHeight, padding.calculateBottomPadding()) + 20.dp, Modifier.align(Alignment.BottomCenter))
+                FloatingEdgeBand(true, topEdgeVisible(),
+                    (padding.calculateTopPadding() - statusHeight).coerceAtLeast(0.dp) + 20.dp,
+                    Modifier.align(Alignment.TopCenter), "scroll-edge-top")
+                if (bottomEdge) FloatingEdgeBand(false, bottomEdgeVisible(),
+                    maxOf(bottomEdgeHeight, padding.calculateBottomPadding()) + 20.dp,
+                    Modifier.align(Alignment.BottomCenter), "scroll-edge-bottom")
             }
         }
     }
 }
 
-/** Draw-only siblings of the source, so controls and bands cannot feed back into the blur. */
+/**
+ * A surface gradient without blur: a full-width blurred band would be the largest effect on the screen.
+ * The cached gradient fades in the draw layer and leaves composition once hidden.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ScrollEdgeBand(backdrop: HazeState?, top: Boolean, visible: Boolean, height: Dp, modifier: Modifier) {
-    val alpha by animateFloatAsState(if (visible) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec(), label = "edgeBlur")
-    FloatingEdgeBand(backdrop, top, alpha, height, modifier, if (top) "scroll-edge-top" else "scroll-edge-bottom")
-}
-
-@Composable
-internal fun FloatingEdgeBand(backdrop: HazeState?, top: Boolean, alpha: Float, height: Dp, modifier: Modifier, tag: String) {
-    if (alpha <= 0f) return
+internal fun FloatingEdgeBand(top: Boolean, visible: Boolean, height: Dp, modifier: Modifier, tag: String) {
     val surface = MaterialTheme.colorScheme.surface
-    val gradient = Brush.verticalGradient(*if (top) arrayOf(
-        0f to surface.copy(alpha = alpha), .35f to surface.copy(alpha = .6f * alpha), 1f to Color.Transparent,
-    ) else arrayOf(
-        0f to Color.Transparent, .65f to surface.copy(alpha = .6f * alpha), 1f to surface.copy(alpha = alpha),
-    ))
-    val effect = if (backdrop != null && Build.VERSION.SDK_INT >= 31) Modifier.hazeEffect(backdrop, HazeStyle(
-        backgroundColor = surface, tint = HazeTint(Color.Transparent), blurRadius = 20.dp, noiseFactor = 0f,
-    )) {
-        this.alpha = alpha
-        inputScale = HazeInputScale.Auto
-        // Fade a uniform blur with a mask; progressive blur shaders crash software-rendered GPUs (CI emulators).
-        // Keep edge-clamped samples beneath the stronger scrim; the inner half stays sharp.
-        mask = Brush.verticalGradient(*if (top) arrayOf(0f to Color.Black, .5f to Color.Transparent)
-            else arrayOf(.5f to Color.Transparent, 1f to Color.Black))
-    } else Modifier
-    Box(modifier.fillMaxWidth().height(height).clip(RectangleShape)
-        .testTag(tag).then(effect).background(gradient))
+    val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val brush = remember(surface, top) {
+        Brush.verticalGradient(*if (top) arrayOf(
+            0f to surface, .5f to surface.copy(alpha = .9f), 1f to Color.Transparent,
+        ) else arrayOf(
+            0f to Color.Transparent, .5f to surface.copy(alpha = .9f), 1f to surface,
+        ))
+    }
+    AnimatedVisibility(visible, modifier, enter = fadeIn(fade), exit = fadeOut(fade)) {
+        Box(Modifier.fillMaxWidth().height(height).testTag(tag).background(brush))
+    }
 }
 
 /** Clip the backdrop blur to each control, leaving the space between controls transparent. */
@@ -142,13 +143,14 @@ internal fun FloatingControlSurface(
     shape: Shape = CircleShape,
     blurred: Boolean = true,
     sharedKey: Any? = null,
-    backdrop: HazeState? = LocalBackdrop.current,
     content: @Composable () -> Unit,
 ) {
     val shared = LocalSharedTransitionScope.current
     val visibility = LocalNavAnimatedScope.current
     val morphEnabled = LocalMorphEnabled.current
-    // The overlay has no haze source; keep the solid fallback until the morph settles.
+    // Solid state attaches no effect: blur switched off, inline placement, or a morph in progress
+    // (the transition overlay has no haze source).
+    val backdrop = LocalBackdrop.current?.takeIf { it.blurEnabled }
     val source = if (blurred && !(sharedKey != null && shared?.isTransitionActive == true)) backdrop else null
     val colors = MaterialTheme.colorScheme
     val rim = remember(colors.surface, colors.surfaceContainerHigh, colors.outlineVariant) {
@@ -171,17 +173,18 @@ internal fun FloatingControlSurface(
             clipInOverlayDuringTransition = OverlayClip(shape),
         )
     } else Modifier
-    val scale = LocalGlassInputScale.current
-    val effect = if (source != null) Modifier.clip(shape).hazeEffect(
-        state = source,
-        style = HazeStyle(
+    val style = remember(colors.surface, colors.surfaceContainerHigh) {
+        HazeStyle(
             backgroundColor = colors.surface,
             tint = HazeTint(colors.surfaceContainerHigh.copy(alpha = .60f)),
-            blurRadius = 20.dp,
+            blurRadius = GlassBlurRadius,
             noiseFactor = 0f,
-            fallbackTint = HazeTint(colors.surfaceContainerHigh.copy(alpha = .94f)),
-        ),
-    ) { inputScale = scale } else Modifier
+        )
+    }
+    val effect = if (source != null) Modifier.clip(shape)
+        .hazeEffect(source, style) { inputScale = GlassInputScale }
+        .semantics { this[GlassEffectKey] = Unit }
+    else Modifier
     Surface(
         modifier = modifier.then(sharedModifier).then(effect),
         shape = shape,
