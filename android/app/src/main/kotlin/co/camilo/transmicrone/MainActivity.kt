@@ -18,6 +18,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import co.camilo.transmicrone.ui.common.LocalGlassBlurAllowed
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -70,6 +72,7 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
             TransmicroneTheme(darkTheme = dark, dynamicColor = settings.dynamicColor) {
+            CompositionLocalProvider(LocalGlassBlurAllowed provides !settings.reduceTransparency) {
                 val swipeHintDismissal = rememberSaveable { mutableStateOf(false) }
                 val snackbarHostState = remember { SnackbarHostState() }
                 val deletedMessage = state.pendingDeletion?.let { stringResource(R.string.manage_deleted_message, it.displayName) }
@@ -136,6 +139,11 @@ class MainActivity : ComponentActivity() {
                                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                                 catch (_: Exception) { snackbarHostState.showSnackbar(settingsFailure) }
                             } },
+                            onReduceTransparency = { enabled -> scope.launch {
+                                try { settingsStore.setReduceTransparency(enabled) }
+                                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                catch (_: Exception) { snackbarHostState.showSnackbar(settingsFailure) }
+                            } },
                             onMove = vm::moveBoard, onBack = vm::backSetup,
                             snackbarHostState = snackbarHostState,
                         )
@@ -157,6 +165,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
             }
         }
     }
