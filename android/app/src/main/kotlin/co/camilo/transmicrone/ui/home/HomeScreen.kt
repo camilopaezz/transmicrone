@@ -401,7 +401,7 @@ fun HomeScreen(
                                             layout(constraints.maxWidth, contentTop()) {}
                                         })
                                         // Compact headers hold add/edit instead of the brand, so sample data is marked here.
-                                        if (compactHeight && BuildConfig.DEBUG && BuildConfig.MOCK_FEED) Text(stringResource(R.string.sample_data),
+                                        if (compactHeight && BuildConfig.MOCK_FEED) Text(stringResource(R.string.sample_data),
                                             Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                         if (compactHeight) BoardTitleSelector(displayedBoards.map { it.board.displayName }, pager, showSwipeHint) { choosingBoard = true }
                                         StationHeader(view)
@@ -563,7 +563,7 @@ private fun FloatingHomeHeader(
                 Crossfade(label, animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(), label = "homeHeaderTitle") { text ->
                     Text(text, style = MaterialTheme.typography.titleMedium, maxLines = if (boardName != null) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                 }
-                if (BuildConfig.DEBUG && BuildConfig.MOCK_FEED) {
+                if (BuildConfig.MOCK_FEED) {
                     Text(stringResource(R.string.sample_data), style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary)
                 }

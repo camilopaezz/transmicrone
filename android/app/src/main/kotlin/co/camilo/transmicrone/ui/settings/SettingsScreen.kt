@@ -164,7 +164,7 @@ private fun HelpLine(icon: ImageVector, text: Int) {
 
 private fun LazyListScope.about() {
     item(key = "about-label") { SegmentedSectionLabel(stringResource(R.string.settings_about)) }
-    if (BuildConfig.DEBUG && BuildConfig.MOCK_FEED) item(key = "sample-data") {
+    if (BuildConfig.MOCK_FEED) item(key = "sample-data") {
         Surface(Modifier.padding(bottom = SegmentedGroupGap), shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.tertiaryContainer) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
