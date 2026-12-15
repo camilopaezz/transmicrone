@@ -62,7 +62,7 @@ class GlassControlsTest {
         } }
         compose.mainClock.advanceTimeBy(6_000)
         compose.onNodeWithTag("arrival-edge-top").assertDoesNotExist()
-        if (dark) screenshot("glass-step3b-rest.png")
+        screenshot(if (dark) "glass-step3b-rest.png" else "glass-step3b-rest-light.png")
         compose.onNodeWithTag("scroll-edge-top").assertDoesNotExist()
         compose.onNodeWithTag("scroll-edge-bottom").assertExists()
         compose.onNodeWithTag("arrival-viewport").performScrollToIndex(18)
@@ -75,7 +75,7 @@ class GlassControlsTest {
         compose.onNodeWithTag("scroll-edge-bottom").assertDoesNotExist()
     }
 
-    @Test fun refreshKeepsScrolledBlurAndArrivalsInPlace() {
+    @Test fun refreshKeepsScrolledFadeAndArrivalsInPlace() {
         val freshness = mutableStateOf<Freshness>(Freshness.Updated(java.time.Instant.now()))
         val board = Board("1", "estacion:0", PlaceKind.ESTACION, "TM0", "León XIII", null, emptyList())
         val arrivals = List(40) { i -> Arrival("E48", "CAD $i", i, i, "Entre 2 y 4 min", "200 mts", Occupancy.UNKNOWN, null) }
@@ -87,9 +87,9 @@ class GlassControlsTest {
         val arrival = compose.onNodeWithTag("arrival-viewport").getUnclippedBoundsInRoot()
         compose.runOnIdle { freshness.value = Freshness.UpdatingCached(java.time.Instant.now()) }
         compose.onNodeWithTag("refresh-capsule").assertIsDisplayed()
-        assertEquals("Blur stays at the viewport edge during requests", edge,
+        assertEquals("Fade stays at the viewport edge during requests", edge,
             compose.onNodeWithTag("arrival-edge-top").getUnclippedBoundsInRoot())
-        assertEquals("Requests leave scrolled cards beneath the blur", arrival,
+        assertEquals("Requests leave scrolled cards beneath the fade", arrival,
             compose.onNodeWithTag("arrival-viewport").getUnclippedBoundsInRoot())
         compose.runOnIdle { freshness.value = Freshness.Updated(java.time.Instant.now()) }
         compose.onNodeWithTag("refresh-capsule").assertDoesNotExist()
