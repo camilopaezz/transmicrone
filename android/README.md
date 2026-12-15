@@ -81,6 +81,16 @@ Source asset: `app/src/main/assets/catalog.json.gz`. Android's asset merger expa
 
 ## Animation performance
 
+To compare glass or scrolling cost between builds on an emulator, use the profileable `preview` build (release code and R8, debug signing, package `co.camilo.transmicrone.preview`). It can use sample data, and `install -r` keeps its boards across builds:
+
+```sh
+./gradlew :app:assemblePreview -PmockFeed=true
+adb -s emulator-5554 install -r app/build/outputs/apk/preview/app-preview.apk
+adb -s emulator-5554 shell cmd package compile -m speed -f co.camilo.transmicrone.preview
+```
+
+Follow the procedure and record format in [the glass budget audit](../docs/performance/2026-12-15-glass-budget.md). `GlassBudgetTest` checks the blur budget on every screen.
+
 Stop continuous mirroring and recording before measuring phone performance. The Xiaomi's Device panel stream was observed to add frame-pacing and display-buffer stalls. Panel video cannot establish native 120 Hz performance. Measure after the launch boost expires and compare taps with swipes.
 
 Build the live `device` variant first, then collect a capture after each interaction:
