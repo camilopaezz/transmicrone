@@ -14,9 +14,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import co.camilo.transmicrone.ui.common.FloatingSnackbarHost
-import dev.chrisbanes.haze.rememberHazeState
 import co.camilo.transmicrone.ui.common.FloatingEdgeBand
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -207,16 +206,13 @@ fun HomeScreen(
             }
         }
         val addLabel = stringResource(R.string.add_board)
-        val backdrop = rememberHazeState()
         val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
         val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
         val addPadding by animateDpAsState(if (dockExpanded) 16.dp else 12.dp,
             MaterialTheme.motionScheme.defaultSpatialSpec(), label = "addPadding")
         FloatingScaffold(
-            backdrop = backdrop,
-            optimizeForArrivals = true,
             topEdgeVisible = { headerEdge },
-            bottomEdgeBlur = !compactHeight,
+            bottomEdge = !compactHeight,
             bottomEdgeVisible = { currentList.canScrollForward },
             bottomEdgeHeight = dockHeight + safeInsets.asPaddingValues().calculateBottomPadding() + 16.dp,
             snackbarHost = { FloatingSnackbarHost(snackbarHostState) },
@@ -288,7 +284,6 @@ fun HomeScreen(
                     val quietRefresh = (view.freshness as? Freshness.UpdatingCached)?.quiet == true
                     val pullState = rememberPullToRefreshState()
                     val hasScrolled by remember(listState) { derivedStateOf { listState.canScrollBackward } }
-                    val fade by animateFloatAsState(if (hasScrolled) 1f else 0f, label = "listTopFade")
                     var pullStartedAtTop by remember { mutableStateOf(false) }
                     val scrollReturnGuard = remember(listState) {
                         object : NestedScrollConnection {
@@ -406,7 +401,7 @@ fun HomeScreen(
                                             layout(constraints.maxWidth, contentTop()) {}
                                         })
                                         // Compact headers hold add/edit instead of the brand, so sample data is marked here.
-                                        if (compactHeight && BuildConfig.DEBUG && BuildConfig.MOCK_FEED) Text(stringResource(R.string.sample_data),
+                                        if (compactHeight && BuildConfig.MOCK_FEED) Text(stringResource(R.string.sample_data),
                                             Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                         if (compactHeight) BoardTitleSelector(displayedBoards.map { it.board.displayName }, pager, showSwipeHint) { choosingBoard = true }
                                         StationHeader(view)
@@ -425,8 +420,8 @@ fun HomeScreen(
                                         }
                                     },
                                 )
-                                if (hasScrolled && page == visibleIndex && !headerEdge) FloatingEdgeBand(
-                                    null, true, fade, 28.dp,
+                                FloatingEdgeBand(
+                                    true, hasScrolled && page == visibleIndex && !headerEdge, 28.dp,
                                     Modifier.align(Alignment.TopCenter).offset { IntOffset(0, contentTop()) },
                                     "arrival-edge-top",
                                 )
@@ -439,7 +434,7 @@ fun HomeScreen(
                             )
                             if (gap > 0.dp && (showRequest || trackPull)) RefreshCapsule(
                                 showRequest || !trackPull, { pullState.distanceFraction.coerceIn(0f, 1f) },
-                                gap, capsuleFade, Modifier.align(Alignment.TopCenter).offset { IntOffset(0, contentTop()) },
+                                gap, { capsuleFade }, Modifier.align(Alignment.TopCenter).offset { IntOffset(0, contentTop()) },
                             )
                         }
                     }
@@ -447,7 +442,7 @@ fun HomeScreen(
             }
         }
         if (choosingBoard) BoardPickerSheet(
-            backdrop = backdrop, boards = boards, selectedId = current.board.boardId,
+            boards = boards, selectedId = current.board.boardId,
             onDismiss = { choosingBoard = false },
             onSelect = { boardId ->
                 choosingBoard = false
@@ -462,11 +457,12 @@ fun HomeScreen(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RefreshCapsule(
-    requesting: Boolean, pullFraction: () -> Float, gap: Dp, fade: Float, modifier: Modifier = Modifier,
+    requesting: Boolean, pullFraction: () -> Float, gap: Dp, fade: () -> Float, modifier: Modifier = Modifier,
 ) {
     val indicator = Modifier.size(36.dp).testTag("refresh-capsule")
     FloatingControlSurface(
-        modifier.offset(y = (gap - 48.dp) / 2).alpha(fade).size(48.dp),
+        // Scale, not partial alpha: fading glass shows sharp content through the blur.
+        modifier.offset(y = (gap - 48.dp) / 2).graphicsLayer { fade().let { scaleX = it; scaleY = it } }.size(48.dp),
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (requesting) LoadingIndicator(indicator)
@@ -567,7 +563,7 @@ private fun FloatingHomeHeader(
                 Crossfade(label, animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(), label = "homeHeaderTitle") { text ->
                     Text(text, style = MaterialTheme.typography.titleMedium, maxLines = if (boardName != null) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                 }
-                if (BuildConfig.DEBUG && BuildConfig.MOCK_FEED) {
+                if (BuildConfig.MOCK_FEED) {
                     Text(stringResource(R.string.sample_data), style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary)
                 }

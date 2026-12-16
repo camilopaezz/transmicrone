@@ -108,6 +108,9 @@
     <string name="settings_dynamic">Colores del fondo de pantalla</string>
     <string name="settings_dynamic_body">Adapta la app a los colores de tu fondo.</string>
     <string name="settings_dynamic_unavailable">Disponible a partir de Android 12.</string>
+    <string name="settings_reduce_transparency">Reducir transparencia</string>
+    <string name="settings_reduce_transparency_body">Usa fondos sólidos en lugar de desenfoque. Puede hacer la app más fluida.</string>
+    <string name="settings_reduce_transparency_unavailable">Android 11 y anteriores siempre usan fondos sólidos.</string>
     <string name="settings_boards">Orden de los tableros</string>
     <string name="settings_boards_body">Así aparecen al deslizar en el inicio.</string>
     <string name="settings_no_boards">Agrega un tablero desde la pantalla de inicio.</string>

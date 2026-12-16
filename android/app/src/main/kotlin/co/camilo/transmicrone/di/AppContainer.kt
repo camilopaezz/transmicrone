@@ -53,11 +53,11 @@ class AppContainer(
     val routes = CatalogRouteRepository(catalog)
 
     private val cache: ArrivalsCache = arrivalsCache ?: FileArrivalsCache(
-        File(context.filesDir, if (BuildConfig.DEBUG && BuildConfig.MOCK_FEED) "arrivals-cache-demo" else "arrivals-cache"),
+        File(context.filesDir, if (BuildConfig.MOCK_FEED) "arrivals-cache-demo" else "arrivals-cache"),
         json,
     )
 
-    private val feed: FeedClient = feedClient ?: if (BuildConfig.DEBUG && BuildConfig.MOCK_FEED) MockFeedClient(clock) else BodegaFeedClient(
+    private val feed: FeedClient = feedClient ?: if (BuildConfig.MOCK_FEED) MockFeedClient(clock) else BodegaFeedClient(
         baseUrl = BuildConfig.FEED_BASE_URL,
         appId = BuildConfig.FEED_APPID,
         installationId = InstallationId.getOrCreate(context),

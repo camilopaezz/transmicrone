@@ -121,7 +121,7 @@ fun SetupScreen(
         val edgeList = rememberLazyListState()
         FloatingScaffold(
             topEdgeVisible = { edgeList.canScrollBackward },
-            bottomEdgeBlur = !inlineActions && (place != null || isEditing),
+            bottomEdge = !inlineActions && (place != null || isEditing),
             bottomEdgeVisible = { edgeList.canScrollForward },
             snackbarHost = { FloatingSnackbarHost(snackbarHostState) },
             topBar = {
