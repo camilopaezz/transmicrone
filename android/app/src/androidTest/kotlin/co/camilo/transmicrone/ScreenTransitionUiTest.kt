@@ -91,6 +91,8 @@ class ScreenTransitionUiTest {
                     CatalogDetailsScreen(displayed.details.last(),
                         onBack = { state.value = state.value.copy(details = state.value.details.dropLast(1)) },
                         onPlace = { push(CatalogEntry.Location(it)) },
+                        // Stops normally open arrivals first; go straight to the place to test the round trip.
+                        onOpenStop = { route, index -> push(CatalogEntry.Location(checkNotNull(route.stops[index].place))) },
                         onService = { option -> push(services.single { it.option == option }) },
                         onAdd = {}, routeState = route)
                 }

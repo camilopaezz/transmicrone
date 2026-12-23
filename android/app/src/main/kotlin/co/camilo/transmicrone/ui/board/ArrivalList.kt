@@ -18,7 +18,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
 import java.time.Instant
-import java.time.Duration
 import co.camilo.transmicrone.domain.ArrivalIdentity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,12 +68,7 @@ fun ArrivalList(
                 ArrivalSkeleton(active)
             }
         } else if (arrivals.isEmpty() && failureNotice == null) item {
-            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Icon(Icons.Default.DirectionsBus, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(emptyMessage, style = MaterialTheme.typography.titleMedium)
-                }
-            }
+            EmptyArrivalsCard(emptyMessage)
         }
         itemsIndexed(arrivals, key = { index, _ -> keys[index] }) { _, arrival ->
             ArrivalRow(arrival, now, colorForArrival(arrival))
@@ -87,7 +81,17 @@ fun ArrivalList(
 }
 
 @Composable
-private fun ArrivalSkeleton(active: Boolean) {
+internal fun EmptyArrivalsCard(message: String) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(Icons.Default.DirectionsBus, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(message, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+@Composable
+internal fun ArrivalSkeleton(active: Boolean) {
     val alpha = if (active) {
         val transition = rememberInfiniteTransition(label = "arrivalSkeleton")
         val pulse by transition.animateFloat(
@@ -113,8 +117,7 @@ fun ArrivalRow(arrival: Arrival, now: Instant = Instant.now(), routeColor: Strin
     val destination = arrival.destino.ifBlank { stringResource(R.string.unknown_destination) }
     val vehicle = arrival.identity == ArrivalIdentity.VEHICLE
     val estimate = stringResource(if (vehicle) R.string.vehicle_estimate_label else R.string.estimate_label)
-    val age = arrival.sourceReportedAt?.let { Duration.between(it, now).seconds.coerceAtLeast(0) }
-    val stale = vehicle && age != null && age > 120
+    val stale = arrival.isStale(now)
     val staleLabel = stringResource(R.string.old_vehicle_report)
     val desc = listOfNotNull(stringResource(R.string.arrival_service_destination, arrival.painted, destination), arrival.label?.let { stringResource(R.string.bus_label, it) },
         if (stale) staleLabel else null,

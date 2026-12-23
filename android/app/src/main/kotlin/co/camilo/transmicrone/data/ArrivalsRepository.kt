@@ -6,6 +6,7 @@ import co.camilo.transmicrone.domain.*
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 
 class ArrivalsRepository(
@@ -38,6 +39,12 @@ class ArrivalsRepository(
         }
         snapshot
     }
+
+    /** One request for a service at a place nobody saved. Nothing is written to the board cache. */
+    suspend fun fetchOnce(place: Place, service: SelectedServicio): FetchResult = feed.updates(Board(
+        boardId = "", placeId = place.placeId, kind = place.kind, queryParadero = place.queryParadero,
+        displayName = place.name, disambiguator = place.disambiguator, servicios = listOf(service),
+    )).first().result
 
     fun refreshUpdates(board: Board): Flow<BoardArrivals> = flow {
         val generation = synchronized(cacheLock) {

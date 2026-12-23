@@ -6,12 +6,15 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import co.camilo.transmicrone.data.local.AppSettings
 import co.camilo.transmicrone.domain.*
 import co.camilo.transmicrone.ui.BoardView
 import co.camilo.transmicrone.ui.RouteState
+import co.camilo.transmicrone.ui.StopArrivals
 import co.camilo.transmicrone.ui.key
 import co.camilo.transmicrone.ui.common.GlassEffectKey
 import co.camilo.transmicrone.ui.common.LocalGlassBlurAllowed
@@ -48,8 +51,8 @@ class GlassBudgetTest {
     private fun effects(): List<SemanticsNode> =
         compose.onAllNodes(SemanticsMatcher.keyIsDefined(GlassEffectKey), useUnmergedTree = true).fetchSemanticsNodes()
 
-    /** Checks count, size and bounds of the live effects; returns their summed layout area in dp². */
-    private fun audit(screen: String, expected: Int): Float {
+    /** Checks count, size and bounds of the live effects, except the size of [large]; returns their summed layout area in dp². */
+    private fun audit(screen: String, expected: Int, large: String? = null): Float {
         compose.waitForIdle()
         val found = effects()
         assertEquals("$screen: glass effects", expected, found.size)
@@ -57,8 +60,10 @@ class GlassBudgetTest {
         val density = compose.density.density
         found.forEach { node ->
             val bounds = node.boundsInRoot
-            assertTrue("$screen: an effect spans the window width", bounds.width < root.width)
-            assertTrue("$screen: an effect covers a quarter of the window", bounds.width * bounds.height < root.width * root.height / 4)
+            if (large == null || node.config.getOrNull(SemanticsProperties.TestTag) != large) {
+                assertTrue("$screen: an effect spans the window width", bounds.width < root.width)
+                assertTrue("$screen: an effect covers a quarter of the window", bounds.width * bounds.height < root.width * root.height / 4)
+            }
             assertTrue("$screen: an effect has no size", bounds.width > 0f && bounds.height > 0f)
         }
         val area = found.sumOf { (it.boundsInRoot.width * it.boundsInRoot.height).toDouble() }.toFloat() / (density * density)
@@ -133,6 +138,19 @@ class GlassBudgetTest {
 
     @Test fun serviceDetailsWithinBudget() { assumeBlur(); serviceDetails(true) }
     @Test fun serviceDetailsWithoutBlur() = serviceDetails(false)
+
+    private fun stopArrivals(blur: Boolean) {
+        val selection = SelectedServicio("E48", "Norte||Sur", listOf(1))
+        val open = StopArrivals(catalogService.option.key(), routes[0].catalogId, 1, place, ServiceArrivals(selection,
+            CachedService(selection.serviceKey(), arrivals.take(3), java.time.Instant.now()), ServiceStatus.Updated))
+        screens(blur) { CatalogDetailsScreen(catalogService, {}, {}, {}, {}, RouteState.Loaded(routes), stopArrivals = open) }
+        compose.onNodeWithTag("stop-arrivals").assertIsDisplayed()
+        // Back circle, title capsule, and the sheet, a recorded large effect. The covered dock adds none.
+        audit("stop-arrivals", expect(blur, 3), large = "stop-arrivals")
+    }
+
+    @Test fun stopArrivalsWithinBudget() { assumeBlur(); stopArrivals(true) }
+    @Test fun stopArrivalsWithoutBlur() = stopArrivals(false)
 
     private fun placeDetails(blur: Boolean) {
         screens(blur) { CatalogDetailsScreen(CatalogEntry.Location(place), {}, {}, {}, {}) }

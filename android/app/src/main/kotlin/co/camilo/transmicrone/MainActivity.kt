@@ -161,6 +161,10 @@ class MainActivity : ComponentActivity() {
                                 routeState = (entry as? CatalogEntry.Service)?.option?.let { state.routes[it.key()] },
                                 routeIndex = (entry as? CatalogEntry.Service)?.option?.let { state.selectedRoutes[it.key()] } ?: 0,
                                 onSelectRoute = { index -> (entry as? CatalogEntry.Service)?.option?.let { vm.selectRoute(it, index) } },
+                                savedPlaceIds = state.boards.map { it.board.placeId }.toSet(),
+                                stopArrivals = state.stopArrivals,
+                                onOpenStop = { route, index -> (entry as? CatalogEntry.Service)?.option?.let { vm.openStopArrivals(it, route, index) } },
+                                onCloseStop = vm::closeStopArrivals,
                                 onRetryRoute = { (entry as? CatalogEntry.Service)?.option?.let { vm.loadRoute(it, retry = true) } })
                         }
                     }

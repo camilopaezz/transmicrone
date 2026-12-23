@@ -3,9 +3,15 @@ package co.camilo.transmicrone.ui.board
 import co.camilo.transmicrone.domain.Arrival
 import co.camilo.transmicrone.domain.ArrivalIdentity
 import java.math.BigDecimal
+import java.time.Duration
+import java.time.Instant
 
 /** Presentation cleanup only. The feed phrase retained on Arrival remains unchanged. */
 data class ArrivalDisplay(val phrase: String, val distance: String?)
+
+/** A vehicle report older than two minutes no longer describes where the bus is. */
+fun Arrival.isStale(now: Instant): Boolean = identity == ArrivalIdentity.VEHICLE &&
+    sourceReportedAt?.let { Duration.between(it, now).seconds > 120 } == true
 
 private val metric = Regex("""(\d+(?:[.,]\d+)?)\s*(kilómetros?|kilometros?|kms?|metros?|mts?|m)\b""", RegexOption.IGNORE_CASE)
 private val distanceSuffix = Regex("""\s+a\s*:?\s*(\d+(?:[.,]\d+)?)\s*(kilómetros?|kilometros?|kms?|metros?|mts?|m)\s*[.!]?\s*$""", RegexOption.IGNORE_CASE)

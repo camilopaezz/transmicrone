@@ -17,6 +17,15 @@
     <string name="service_days_saturday">Sábados</string>
     <string name="service_days_sunday">Domingos</string>
     <string name="service_days_sunday_holidays">Domingos y festivos</string>
+    <string name="route_tap_stop">Toca una parada para ver los próximos buses.</string>
+    <string name="route_your_stops">Tus paradas en esta ruta</string>
+    <string name="stop_arrivals_show">Ver próximos buses</string>
+    <string name="stop_arrivals_hide">Ocultar próximos buses</string>
+    <string name="stop_arrivals_title">Próximos buses</string>
+    <string name="stop_arrivals_loading">Buscando buses…</string>
+    <string name="stop_arrivals_refresh">Actualizar</string>
+    <string name="stop_arrivals_open_station">Ver estación</string>
+    <string name="stop_arrivals_open_stop">Ver paradero</string>
     <string name="route_loading">Cargando recorrido…</string>
     <string name="route_failed">No se pudo cargar el recorrido.</string>
     <string name="route_unavailable">Este servicio no tiene recorrido publicado.</string>
