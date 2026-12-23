@@ -116,6 +116,17 @@ android {
             isDebuggable = false
             matchingFallbacks += "release"
         }
+        create("preview") {
+            initWith(getByName("release"))
+            // Frame measurements: release code and R8, profileable, debug-signed, its own package.
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            resValue("string", "launcher_name", "TransMinuto preview")
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "MOCK_FEED", providers.gradleProperty("mockFeed").orElse("false").get().toBoolean().toString())
+        }
         create("pr") {
             initWith(getByName("release"))
             applicationIdSuffix = ".pr${prNumber.orEmpty()}"

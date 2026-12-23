@@ -1,7 +1,6 @@
 package co.camilo.transmicrone.ui.home
 
 import co.camilo.transmicrone.ui.common.FloatingControlSurface
-import dev.chrisbanes.haze.HazeState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -192,12 +191,13 @@ internal fun BoardTitleSelector(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BoardPickerSheet(
-    backdrop: HazeState, boards: List<BoardView>, selectedId: String, onDismiss: () -> Unit,
+    boards: List<BoardView>, selectedId: String, onDismiss: () -> Unit,
     onSelect: (String) -> Unit, onAdd: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color.Transparent, dragHandle = null, tonalElevation = 0.dp) {
-        FloatingControlSurface(shape = BottomSheetDefaults.ExpandedShape, backdrop = backdrop) {
+        // The sheet is its own window and cannot see the screen's blur source, so it takes the solid fill.
+        FloatingControlSurface(shape = BottomSheetDefaults.ExpandedShape, blurred = false) {
             Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).padding(horizontal = 24.dp)) {
                 BottomSheetDefaults.DragHandle(modifier = Modifier.align(Alignment.CenterHorizontally))
                 Text(stringResource(R.string.choose_board_title), style = MaterialTheme.typography.headlineSmall,

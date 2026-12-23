@@ -3,7 +3,6 @@ package co.camilo.transmicrone.ui.search
 import co.camilo.transmicrone.ui.common.FloatingControlSurface
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -109,7 +108,7 @@ internal fun ServiceRouteSelector(
         service.operatingHours.firstOrNull { it.catalogId == variant.catalogId }?.destino ?: variant.stops.last().name
     }
     val checkedIndex = selectedIndex.takeIf { it in routes.indices } ?: 0
-    val segmentShape = if (floating) CircleShape else RoundedCornerShape(28.dp)
+    val segmentShape = if (floating) CircleShape else MaterialTheme.shapes.large
     val rows = destinations.indices.chunked(2)
     val colors = ToggleButtonDefaults.toggleButtonColors(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -117,7 +116,7 @@ internal fun ServiceRouteSelector(
         checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
         checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     )
-    FloatingControlSurface(shape = if (floating) CircleShape else RoundedCornerShape(32.dp), blurred = floating) {
+    FloatingControlSurface(shape = if (floating) CircleShape else MaterialTheme.shapes.extraLarge, blurred = floating) {
         Column(Modifier.fillMaxWidth().padding(6.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             rows.forEach { indices ->
                 EqualHeightRow(columns = 2, gap = 4.dp) { probe ->

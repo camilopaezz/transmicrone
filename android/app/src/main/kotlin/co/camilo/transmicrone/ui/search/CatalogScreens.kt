@@ -148,7 +148,7 @@ fun CatalogDetailsScreen(
         val edgeList = rememberLazyListState()
         FloatingScaffold(
             topEdgeVisible = { edgeList.canScrollBackward },
-            bottomEdgeBlur = pinnedDirections || location != null,
+            bottomEdge = pinnedDirections || location != null,
             bottomEdgeVisible = { edgeList.canScrollForward },
             topBar = {
                 FloatingScreenHeader(stringResource(if (location != null) {

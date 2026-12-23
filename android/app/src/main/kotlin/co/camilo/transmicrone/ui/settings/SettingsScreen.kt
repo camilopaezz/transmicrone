@@ -40,6 +40,7 @@ import co.camilo.transmicrone.ui.common.SegmentedSectionLabel
 fun SettingsScreen(
     settings: AppSettings, boards: List<BoardView>, saveFailed: Boolean,
     onTheme: (ThemeMode) -> Unit, onDynamicColor: (Boolean) -> Unit,
+    onReduceTransparency: (Boolean) -> Unit = {},
     onMove: (String, Int) -> Unit, onBack: () -> Unit,
     snackbarHostState: SnackbarHostState,
 ) {
@@ -56,7 +57,7 @@ fun SettingsScreen(
             start = 20.dp, end = 20.dp, top = padding.calculateTopPadding(),
             bottom = padding.calculateBottomPadding() + SegmentedGroupGap,
         )) {
-            appearance(settings, onTheme, onDynamicColor)
+            appearance(settings, onTheme, onDynamicColor, onReduceTransparency)
             boardOrder(boards, saveFailed, onMove)
             help()
             about()
@@ -64,7 +65,10 @@ fun SettingsScreen(
     }
 }
 
-private fun LazyListScope.appearance(settings: AppSettings, onTheme: (ThemeMode) -> Unit, onDynamicColor: (Boolean) -> Unit) {
+private fun LazyListScope.appearance(
+    settings: AppSettings, onTheme: (ThemeMode) -> Unit, onDynamicColor: (Boolean) -> Unit,
+    onReduceTransparency: (Boolean) -> Unit,
+) {
     item(key = "appearance-label") { SegmentedSectionLabel(stringResource(R.string.settings_appearance)) }
     item(key = "theme") {
         Column(Modifier.selectableGroup()) {
@@ -84,12 +88,25 @@ private fun LazyListScope.appearance(settings: AppSettings, onTheme: (ThemeMode)
     }
     item(key = "dynamic-color") {
         val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        SegmentedRow(0, 1, stringResource(R.string.settings_dynamic), Modifier.padding(top = SegmentedGroupGap),
+        SegmentedRow(0, 2, stringResource(R.string.settings_dynamic), Modifier.padding(top = SegmentedGroupGap),
             icon = Icons.Outlined.Palette,
             supporting = stringResource(if (supported) R.string.settings_dynamic_body else R.string.settings_dynamic_unavailable),
             rowModifier = Modifier.toggleable(settings.dynamicColor, enabled = supported, role = Role.Switch,
                 onValueChange = onDynamicColor)) {
             Switch(checked = settings.dynamicColor, onCheckedChange = null, enabled = supported,
+                modifier = Modifier.padding(end = 8.dp))
+        }
+    }
+    item(key = "reduce-transparency") {
+        // Below Android 12 controls are always solid, so the switch has nothing to change.
+        val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        SegmentedRow(1, 2, stringResource(R.string.settings_reduce_transparency),
+            icon = Icons.Outlined.BlurOff,
+            supporting = stringResource(if (supported) R.string.settings_reduce_transparency_body
+                else R.string.settings_reduce_transparency_unavailable),
+            rowModifier = Modifier.toggleable(settings.reduceTransparency || !supported, enabled = supported, role = Role.Switch,
+                onValueChange = onReduceTransparency)) {
+            Switch(checked = settings.reduceTransparency || !supported, onCheckedChange = null, enabled = supported,
                 modifier = Modifier.padding(end = 8.dp))
         }
     }
@@ -147,7 +164,7 @@ private fun HelpLine(icon: ImageVector, text: Int) {
 
 private fun LazyListScope.about() {
     item(key = "about-label") { SegmentedSectionLabel(stringResource(R.string.settings_about)) }
-    if (BuildConfig.DEBUG && BuildConfig.MOCK_FEED) item(key = "sample-data") {
+    if (BuildConfig.MOCK_FEED) item(key = "sample-data") {
         Surface(Modifier.padding(bottom = SegmentedGroupGap), shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.tertiaryContainer) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
