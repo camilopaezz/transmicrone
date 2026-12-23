@@ -49,6 +49,29 @@ def verify_public(obj: dict) -> None:
             raise RuntimeError('Public catalog download checksum mismatch')
 
 
+def annotation_text(value: object) -> str:
+    """Escape a value for a GitHub Actions workflow command message."""
+    return str(value).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+
+
+def failure_annotations(report: dict, limit: int = 10) -> list[str]:
+    """Error annotations naming why a run failed.
+
+    The run page and the failure email show annotations without signing in,
+    so a rejected day names its reason instead of only an exit code.
+    """
+    reasons = [f'Validation: {error}' for error in report.get('errors') or []]
+    for key, label in (('build_error', 'Builder'), ('error', 'Run'), ('publication_error', 'Publication')):
+        if report.get(key):
+            reasons.append(f'{label}: {report[key]}')
+    if not reasons:
+        reasons.append(f"Publication {report.get('publication', 'failed')} with no recorded reason; see the report")
+    shown = reasons[:limit]
+    if len(reasons) > limit:
+        shown.append(f'{len(reasons) - limit} more reasons in the report')
+    return [f'::error title=Catalog rejected::{annotation_text(reason)}' for reason in shown]
+
+
 def gtfs_bodies(directory: Path) -> list[dict]:
     """Captured GTFS archives: about 160 MB each, already compressed."""
     found = []
@@ -500,6 +523,9 @@ def main():
         (out / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
         summary = f"Catalog {version}: {report.get('publication', 'failed')}\n\n" + json.dumps({key: report.get(key) for key in ('preview_result', 'counts', 'errors', 'pending_removals', 'retained_records', 'size_warnings', 'publication_health', 'source_warnings', 'error', 'publication_error')}, ensure_ascii=False, indent=2)
         print(summary, flush=True)
+        if code != 0:
+            for line in failure_annotations(report):
+                print(line, flush=True)
         if code == 0 and any(report.get('retained_records', {}).values()):
             print('::notice title=Catalog removals deferred::Validated catalog prepared; uncertain removals and required dependencies retained. See the report.', flush=True)
         if os.environ.get('GITHUB_STEP_SUMMARY'):

@@ -278,8 +278,9 @@ class PublicationTests(unittest.TestCase):
              patch.object(daily.build_catalog, 'main', side_effect=build), \
              patch.object(daily, 'pack', return_value={'schema_version': 1}), \
              patch('urllib.request.urlopen', side_effect=download), \
-             redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+             redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()):
             result = daily.main()
+            self.stdout = stdout.getvalue()
             return result, json.loads((Path(temp) / 'report.json').read_text())
 
     def test_archives_and_verifies_candidate_before_promoting_manifest(self):
@@ -392,6 +393,11 @@ class PublicationTests(unittest.TestCase):
         self.assertFalse(report['valid'])
         self.assertEqual(report['publication'], 'invalid')
         self.assertEqual(store.objects['current.json'], previous)
+        self.assertIn('::error title=Catalog rejected::Validation: Not every catalog variant', self.stdout)
+
+    def test_successful_run_prints_no_rejection_annotation(self):
+        self.assertEqual(self.run_daily(FakeR2())[0], 0)
+        self.assertNotIn('Catalog rejected', self.stdout)
 
     def test_aborted_build_preserves_evidence_and_later_valid_day_confirms_removal(self):
         store = FakeR2()
@@ -606,3 +612,28 @@ class PublicDownloadTests(unittest.TestCase):
         with patch('urllib.request.urlopen', return_value=io.BytesIO(b'wrong bytes')):
             with self.assertRaisesRegex(RuntimeError, 'checksum mismatch'):
                 daily.verify_public({'url': 'https://catalog.test/catalog.json.gz', 'sha256': daily.sha(b'catalog bytes')})
+
+
+class FailureAnnotationTests(unittest.TestCase):
+    def test_rejected_run_names_each_validation_error(self):
+        lines = daily.failure_annotations({'errors': ['Missing source: gtfs', 'Empty places']})
+        self.assertEqual(lines, ['::error title=Catalog rejected::Validation: Missing source: gtfs',
+                                 '::error title=Catalog rejected::Validation: Empty places'])
+
+    def test_crash_and_upload_errors_are_named(self):
+        lines = daily.failure_annotations({'errors': [], 'error': 'boom', 'publication_error': 'R2 down'})
+        self.assertEqual(lines, ['::error title=Catalog rejected::Run: boom',
+                                 '::error title=Catalog rejected::Publication: R2 down'])
+
+    def test_multiline_messages_stay_on_one_command_line(self):
+        [line] = daily.failure_annotations({'error': '50% done\nthen failed'})
+        self.assertEqual(line, '::error title=Catalog rejected::Run: 50%25 done%0Athen failed')
+
+    def test_long_error_lists_are_capped(self):
+        lines = daily.failure_annotations({'errors': [f'e{i}' for i in range(15)]})
+        self.assertEqual(len(lines), 11)
+        self.assertTrue(lines[-1].endswith('5 more reasons in the report'))
+
+    def test_failure_without_recorded_reason_still_annotates(self):
+        [line] = daily.failure_annotations({'publication': 'invalid'})
+        self.assertIn('Publication invalid with no recorded reason', line)
