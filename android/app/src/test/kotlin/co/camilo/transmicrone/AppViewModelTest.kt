@@ -1128,6 +1128,100 @@ class AppViewModelTest {
         assertTrue(vm.state.value.boards.single().freshness is Freshness.Empty)
     }
 
+    private val stopRoute = ServiceRoute("12444", listOf(
+        RouteStop("TM0101", "León XIII"), RouteStop("TM0069", "Ricaurte"), RouteStop("TM9999", "Sin lugar"),
+        RouteStop("TM0101", "León XIII", stopsHere = false),
+    ))
+
+    private fun kotlinx.coroutines.test.TestScope.openServiceDetails(feed: FeedClient, cache: ArrivalsCache? = null): Pair<AppViewModel, ServiceRoute> {
+        val routes = co.camilo.transmicrone.data.catalog.RouteRepository { listOf(stopRoute, stopRoute.copy(catalogId = "other")) }
+        val vm = if (cache == null) viewModel(feed, MemoryBoards(), routeRepository = routes)
+            else viewModel(feed, MemoryBoards(), cache, routeRepository = routes)
+        runCurrent()
+        val option = leonPlace().servicios.first()
+        vm.openDetails(CatalogEntry.Service(option, listOf(leonPlace())))
+        runCurrent()
+        return vm to (vm.state.value.routes[option.key()] as co.camilo.transmicrone.ui.RouteState.Loaded).routes.first()
+    }
+
+    @Test
+    fun openingRouteStopFetchesItOnceWithoutWritingBoardCache() = vmTest {
+        val feed = ScriptedFeed()
+        val written = mutableListOf<String>()
+        val cache = object : ArrivalsCache {
+            override fun read(boardId: String): CachedArrivals? = null
+            override fun write(boardId: String, cached: CachedArrivals) { written += boardId }
+            override fun remove(boardId: String) = Unit
+        }
+        feed.enqueue(100, FetchResult.Success(listOf(arrival("E48", "Entre 2 y 4 min"), arrival("S43", "Otro")), clock.now()))
+        val (vm, route) = openServiceDetails(feed, cache)
+        val option = leonPlace().servicios.first()
+        vm.openStopArrivals(option, route, 0)
+        runCurrent()
+        assertTrue(vm.state.value.stopArrivals!!.pending)
+        vm.openStopArrivals(option, route, 0)
+        advanceTimeBy(60_000)
+        runCurrent()
+        val open = vm.state.value.stopArrivals!!
+        assertEquals(listOf("Entre 2 y 4 min"), open.service.arrivals.map { it.etaPhrase })
+        assertEquals(Freshness.Updated(clock.now()), open.freshness)
+        assertEquals(listOf("TM0101"), feed.calls)
+        assertTrue(written.isEmpty())
+    }
+
+    @Test
+    fun failedStopRefreshKeepsItsPreviousArrivals() = vmTest {
+        val feed = ScriptedFeed()
+        feed.enqueue(0, FetchResult.Success(listOf(arrival("E48", "Entre 2 y 4 min")), clock.now()))
+        feed.enqueue(0, FetchResult.Failure(FailureKind.TIMEOUT, null))
+        val (vm, route) = openServiceDetails(feed)
+        val option = leonPlace().servicios.first()
+        repeat(2) { vm.openStopArrivals(option, route, 0); runCurrent() }
+        val open = vm.state.value.stopArrivals!!
+        assertEquals(1, open.service.arrivals.size)
+        assertEquals(Freshness.FailedCached(clock.now(), FailureKind.TIMEOUT), open.freshness)
+    }
+
+    @Test
+    fun openingAnotherStopReplacesTheSlowRequest() = vmTest {
+        val feed = ScriptedFeed()
+        feed.enqueue(500, FetchResult.Success(listOf(arrival("E48", "Viejo")), clock.now()))
+        feed.enqueue(0, FetchResult.Success(listOf(arrival("E48", "Nuevo")), clock.now()))
+        val (vm, route) = openServiceDetails(feed)
+        val option = leonPlace().servicios.first()
+        vm.openStopArrivals(option, route, 0)
+        runCurrent()
+        // Ricaurte does not list E48; the service's own variants still filter the response.
+        vm.openStopArrivals(option, route, 1)
+        advanceTimeBy(1_000)
+        runCurrent()
+        val open = vm.state.value.stopArrivals!!
+        assertEquals(1, open.stopIndex)
+        assertEquals(listOf(13266), open.service.selection.routeIds)
+        assertEquals(listOf("Nuevo"), open.service.arrivals.map { it.etaPhrase })
+    }
+
+    @Test
+    fun stopsWithoutAPlaceOrServiceAreIgnoredAndLeavingClosesTheOpenStop() = vmTest {
+        val feed = ScriptedFeed()
+        val (vm, route) = openServiceDetails(feed)
+        val option = leonPlace().servicios.first()
+        vm.openStopArrivals(option, route, 2)
+        vm.openStopArrivals(option, route, 3)
+        runCurrent()
+        assertNull(vm.state.value.stopArrivals)
+        vm.openStopArrivals(option, route, 0)
+        runCurrent()
+        vm.openDetails(CatalogEntry.Location(leonPlace()))
+        vm.backSetup()
+        assertEquals(0, vm.state.value.stopArrivals?.stopIndex)
+        vm.selectRoute(option, 1)
+        assertNull(vm.state.value.stopArrivals)
+        vm.openStopArrivals(option, route, 0)
+        vm.backSetup()
+        assertNull(vm.state.value.stopArrivals)
+    }
+
     private fun viewModel(
         feed: FeedClient,
         boards: BoardRepository,

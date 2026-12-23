@@ -147,3 +147,10 @@ a previous selection's results. Old board-wide caches are imported as cached dat
 with their original fetch time. Cancellation retains completed services, and late
 results cannot recreate a deleted board's cache. Complete-board feed consumers,
 such as the comparison benchmark, retain the aggregate result contract.
+
+## One-off route stop requests
+
+Service details can request arrivals for one service at one route stop. The request uses the same station and stop
+endpoints, filters, and composite resolution as a saved board with that single service, but its results are never
+written to the board cache. Route IDs come from the place's own listing of the service. When the published route
+includes a stop whose place does not list the service, the request uses all of the service's route IDs.

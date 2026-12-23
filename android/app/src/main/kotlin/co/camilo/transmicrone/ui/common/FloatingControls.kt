@@ -77,6 +77,8 @@ internal fun FloatingScaffold(
     bottomEdgeVisible: () -> Boolean = { true },
     bottomEdgeHeight: Dp = 96.dp,
     contentWindowInsets: WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+    // Drawn over the bars; a sibling of the content, so a glass sheet here can blur it.
+    overlay: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val statusHeight = contentWindowInsets.asPaddingValues().calculateTopPadding()
@@ -111,6 +113,7 @@ internal fun FloatingScaffold(
                     Modifier.align(Alignment.BottomCenter), "scroll-edge-bottom")
             }
         }
+        overlay()
     }
 }
 
@@ -143,6 +146,7 @@ internal fun FloatingControlSurface(
     shape: Shape = CircleShape,
     blurred: Boolean = true,
     sharedKey: Any? = null,
+    fill: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     content: @Composable () -> Unit,
 ) {
     val shared = LocalSharedTransitionScope.current
@@ -173,10 +177,10 @@ internal fun FloatingControlSurface(
             clipInOverlayDuringTransition = OverlayClip(shape),
         )
     } else Modifier
-    val style = remember(colors.surface, colors.surfaceContainerHigh) {
+    val style = remember(colors.surface, fill) {
         HazeStyle(
             backgroundColor = colors.surface,
-            tint = HazeTint(colors.surfaceContainerHigh.copy(alpha = .60f)),
+            tint = HazeTint(fill.copy(alpha = .60f)),
             blurRadius = GlassBlurRadius,
             noiseFactor = 0f,
         )
@@ -188,7 +192,7 @@ internal fun FloatingControlSurface(
     Surface(
         modifier = modifier.then(sharedModifier).then(effect),
         shape = shape,
-        color = if (source != null) Color.Transparent else colors.surfaceContainerHigh,
+        color = if (source != null) Color.Transparent else fill,
         contentColor = colors.onSurface,
         border = BorderStroke(1.dp, rim),
         content = content,

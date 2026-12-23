@@ -70,6 +70,26 @@ data class ServiceLookupState(
     val failed: Boolean = false,
 )
 
+/** Arrivals for one service at the route stop the rider opened. Kept in memory only. */
+data class StopArrivals(
+    val serviceKey: String,
+    val catalogId: String,
+    val stopIndex: Int,
+    val place: Place,
+    val service: ServiceArrivals,
+) {
+    val pending: Boolean get() = service.status == ServiceStatus.Pending
+    val freshness: Freshness get() {
+        val at = service.cached?.fetchedAt
+        return when (val status = service.status) {
+            is ServiceStatus.Failed -> at?.let { Freshness.FailedCached(it, status.kind) } ?: Freshness.Failed(status.kind)
+            ServiceStatus.Unsupported -> Freshness.Unsupported
+            ServiceStatus.Pending -> at?.let { Freshness.UpdatingCached(it) } ?: Freshness.Loading
+            else -> at?.let { Freshness.Updated(it) } ?: Freshness.Idle
+        }
+    }
+}
+
 data class UiState(
     val screen: Screen = Screen.HOME,
     val settingsSaveFailed: Boolean = false,
@@ -98,6 +118,7 @@ data class UiState(
     val serviceLookup: ServiceLookupState? = null,
     val routes: Map<String, RouteState> = emptyMap(),
     val selectedRoutes: Map<String, Int> = emptyMap(),
+    val stopArrivals: StopArrivals? = null,
 )
 
 class AppViewModel(
@@ -116,6 +137,7 @@ class AppViewModel(
     private var searchJob: Job? = null
     private var catalogSearchJob: Job? = null
     private var serviceLookupJob: Job? = null
+    private var stopArrivalsJob: Job? = null
     private var catalogActivation: Job? = null
     private var catalogCommitAllowed: (UiState) -> Boolean = { false }
     private val routeGenerations = mutableMapOf<String, Long>()
@@ -264,6 +286,10 @@ class AppViewModel(
                     val previous = it.details.dropLast(1)
                     it.copy(details = previous, screen = if (previous.isEmpty()) Screen.SEARCH else Screen.DETAILS)
                 }
+                val open = _state.value.stopArrivals
+                if (open != null && _state.value.details.none { it is CatalogEntry.Service && it.option.key() == open.serviceKey }) {
+                    closeStopArrivals()
+                }
                 return
             }
             Screen.SETTINGS -> { goHome(); return }
@@ -297,6 +323,7 @@ class AppViewModel(
 
     fun openSearch() {
         cancelServiceLookup()
+        closeStopArrivals()
         _state.update { it.copy(screen = Screen.SEARCH, details = emptyList(),
             catalogSearchSession = it.catalogSearchSession + 1) }
         stopPolling()
@@ -365,7 +392,51 @@ class AppViewModel(
     fun selectRoute(option: ServicioOption, index: Int) {
         val routes = (_state.value.routes[option.key()] as? RouteState.Loaded)?.routes ?: return
         if (index !in routes.indices) return
+        if (_state.value.stopArrivals?.catalogId != routes[index].catalogId) closeStopArrivals()
         _state.update { it.copy(selectedRoutes = it.selectedRoutes + (option.key() to index)) }
+    }
+
+    /** Opens a route stop and asks for this service there. Opening the same stop again refreshes it. */
+    fun openStopArrivals(option: ServicioOption, route: ServiceRoute, stopIndex: Int) {
+        val stop = route.stops.getOrNull(stopIndex)?.takeIf { it.stopsHere } ?: return
+        val place = stop.place ?: return
+        val previous = _state.value.stopArrivals?.takeIf {
+            it.serviceKey == option.key() && it.catalogId == route.catalogId && it.stopIndex == stopIndex
+        }
+        if (previous?.pending == true) return
+        // The place knows which variants stop there. Published routes also list stops the
+        // GTFS join misses, where the service's own variants are the best available filter.
+        val here = place.servicios.find { it.key() == option.key() } ?: option
+        val selection = SelectedServicio(here.painted, here.destino, here.routeIds, option.color)
+        val opened = StopArrivals(option.key(), route.catalogId, stopIndex, place,
+            ServiceArrivals(selection, previous?.service?.cached, ServiceStatus.Pending))
+        stopArrivalsJob?.cancel()
+        _state.update { it.copy(stopArrivals = opened) }
+        stopArrivalsJob = viewModelScope.launch(io) {
+            val result = try {
+                arrivals.fetchOnce(place, selection)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                FetchResult.Failure(FailureKind.TRANSPORT, cached = null)
+            }
+            val key = selection.serviceKey()
+            val service = when (result) {
+                is FetchResult.Success -> opened.service.copy(status = ServiceStatus.Updated,
+                    cached = CachedService(key, ArrivalReducer.prepare(result.arrivals, listOf(selection)), result.fetchedAt))
+                is FetchResult.Empty -> opened.service.copy(status = ServiceStatus.Empty,
+                    cached = CachedService(key, emptyList(), result.fetchedAt))
+                is FetchResult.Failure -> opened.service.copy(status = ServiceStatus.Failed(result.kind))
+                is FetchResult.Unsupported -> opened.service.copy(status = ServiceStatus.Unsupported)
+            }
+            // A cancelled request must not fill the stop opened after it.
+            _state.update { if (it.stopArrivals !== opened) it else it.copy(stopArrivals = opened.copy(service = service)) }
+        }
+    }
+
+    fun closeStopArrivals() {
+        stopArrivalsJob?.cancel()
+        _state.update { it.copy(stopArrivals = null) }
     }
 
     fun openService(option: ServicioOption) {
@@ -413,6 +484,7 @@ class AppViewModel(
 
     fun goHome() {
         cancelServiceLookup()
+        closeStopArrivals()
         setupReturnsToDetails = false
         _state.update { it.copy(screen = Screen.HOME, editingBoardId = null) }
         restartLoop()
