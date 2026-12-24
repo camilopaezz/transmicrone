@@ -31,7 +31,7 @@ Published operating hours describe service availability, not the time a bus pass
 `Buscar cerca de mí`, in the place step of board setup and in Buscar, lists stations and stops near the rider, nearest first, with the distance to each. It is optional; search by name or code works the same without it.
 
 - **When**: only after the rider taps that action or `Actualizar`. The first tap asks for Android's location permission. The app never asks at launch and never reads location in the background; leaving the app stops a request in progress.
-- **What**: one position per tap, from Android's own location service, with a 15 second limit. Approximate location is enough. Without a precise position, the search reaches further and distances are marked as approximate.
+- **What**: one position per tap, from Android's own location service, GPS included, with a 15 second limit. Approximate location is enough. Without a precise position, the search reaches further and distances are marked as approximate.
 - **Where it goes**: nowhere. The position is compared in memory with the packaged catalog's coordinates and then dropped. It is not stored, logged, or sent, including to the arrivals feed and the catalog host. The resulting list stays in memory until the rider returns home. If the rider picks a place, its code is used like any searched place.
 
 The list covers places within 1.5 km, widened by the position's accuracy up to 4.5 km. It holds the nearest 40 places plus any farther stations in range. Distances are straight lines, not walking routes.

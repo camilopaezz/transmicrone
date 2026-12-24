@@ -16,6 +16,9 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import math
+import statistics
+import sys
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
@@ -23,6 +26,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_IN = ROOT / "data" / "catalog.json"
 DEFAULT_OUT = ROOT / "android" / "app" / "src" / "main" / "assets" / "catalog.json.gz"
+MIN_SPACING_SAMPLES = 100
+MAX_STOP_SPACING_METRES = 1_000
 
 
 def nfc(s: str | None) -> str:
@@ -45,7 +50,40 @@ def int_route_id(value: object) -> int | None:
     return None
 
 
+def metres_between(a: tuple[float, float], b: tuple[float, float]) -> float:
+    lat_a, lon_a, lat_b, lon_b = map(math.radians, (*a, *b))
+    half = (math.sin((lat_b - lat_a) / 2) ** 2
+            + math.cos(lat_a) * math.cos(lat_b) * math.sin((lon_b - lon_a) / 2) ** 2)
+    return 2 * 6_371_000 * math.asin(math.sqrt(half))
+
+
+def route_stop_spacing(src: dict) -> float | None:
+    """Median metres between consecutive stops, or None with too few to judge.
+
+    Real services stop about 300 m apart. The October 2026 snapshot had stop
+    positions assigned to the wrong stops, which put this above 6 km.
+    """
+    positions = {
+        pl["query_paradero"]: (float(pl["lat"]), float(pl["lon"]))
+        for pl in src.get("places") or []
+        if pl.get("query_paradero") and pl.get("lat") is not None and pl.get("lon") is not None
+    }
+    gaps = [
+        metres_between(positions[a["code"]], positions[b["code"]])
+        for route in src.get("service_routes") or []
+        for a, b in zip(route["stops"], route["stops"][1:])
+        if a["code"] in positions and b["code"] in positions
+    ]
+    return statistics.median(gaps) if len(gaps) >= MIN_SPACING_SAMPLES else None
+
+
 def pack(src: dict) -> dict:
+    # Wrong positions are worse than none: the app falls back to its packaged ones.
+    spacing = route_stop_spacing(src)
+    keep_positions = spacing is None or spacing <= MAX_STOP_SPACING_METRES
+    if not keep_positions:
+        print(f"::warning title=Catalog positions::Left out: consecutive route stops are "
+              f"{spacing:.0f} m apart", file=sys.stderr, flush=True)
     serv_by_rid: dict[int, dict] = {}
     for s in src.get("servicios") or []:
         rid = int_route_id(s.get("route_id"))
@@ -127,7 +165,7 @@ def pack(src: dict) -> dict:
         if dis:
             rec["disambiguator"] = dis
         # Five decimals is about one metre, enough to sort nearby places.
-        if pl.get("lat") is not None and pl.get("lon") is not None:
+        if keep_positions and pl.get("lat") is not None and pl.get("lon") is not None:
             rec["lat"] = round(float(pl["lat"]), 5)
             rec["lon"] = round(float(pl["lon"]), 5)
         places.append(rec)

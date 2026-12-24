@@ -298,6 +298,13 @@ Place positions (`lat`, `lon`) are optional in the packed format. Downloads pack
 before nearby search lack them, and an unchanged catalog is not republished just to
 add them. For any place without a position, Android uses the packaged catalog's.
 
+The packer checks positions against the service routes. Consecutive stops are about
+300 m apart; above a 1 km median it leaves every position out and prints a warning.
+The October 2 snapshot in `data/catalog.json` had stop positions assigned to the
+wrong stops, with a median of 6 km. Its stop positions now come from the catalog
+published on December 23, which matches the official stop layer. Stops no longer
+in that catalog have no position.
+
 Saved boards continue using their stored station or stop code and selected
 service IDs for arrivals. Downloading a new catalog does not rewrite those
 records. Automatic reconciliation of saved identifiers is a separate change.

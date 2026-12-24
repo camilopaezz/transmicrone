@@ -59,14 +59,13 @@ class PlatformLocationSource(private val context: Context) : LocationSource {
 
     private fun providers(manager: LocationManager): List<String> {
         val enabled = manager.getProviders(true)
-        if (Build.VERSION.SDK_INT >= 31 && LocationManager.FUSED_PROVIDER in enabled) {
-            return listOf(LocationManager.FUSED_PROVIDER)
-        }
         return buildList {
-            if (LocationManager.NETWORK_PROVIDER in enabled) add(LocationManager.NETWORK_PROVIDER)
+            if (Build.VERSION.SDK_INT >= 31 && LocationManager.FUSED_PROVIDER in enabled) add(LocationManager.FUSED_PROVIDER)
+            else if (LocationManager.NETWORK_PROVIDER in enabled) add(LocationManager.NETWORK_PROVIDER)
+            // The other providers may rely on Wi-Fi and cell alone and leave GPS off, so ask it too.
             // Before Android 12, GPS rejects apps that only have approximate location.
-            if (LocationManager.GPS_PROVIDER in enabled &&
-                context.isGranted(Manifest.permission.ACCESS_FINE_LOCATION)) add(LocationManager.GPS_PROVIDER)
+            if (LocationManager.GPS_PROVIDER in enabled && (Build.VERSION.SDK_INT >= 31 ||
+                context.isGranted(Manifest.permission.ACCESS_FINE_LOCATION))) add(LocationManager.GPS_PROVIDER)
         }
     }
 

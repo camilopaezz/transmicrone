@@ -38,4 +38,13 @@ class PackagedCatalogTest {
         assertEquals(portal.placeId, nearby.first().place.placeId)
         assertEquals(nearby.map { it.meters }.sorted(), nearby.map { it.meters })
     }
+
+    @Test
+    fun nearbyStopsAreReallyNearTheRider() = runBlocking {
+        val catalog = AppContainer(InstrumentationRegistry.getInstrumentation().targetContext).catalog
+        // Beside Calle 72 station. KR 3 - CL 73B Sur is in Usme, over 15 km away.
+        val codes = catalog.nearby(co.camilo.transmicrone.domain.Coordinates(4.6575, -74.0610), 1_500.0).map { it.place.queryParadero }
+        assertTrue("TM0002" in codes)
+        assertTrue("112A12" !in codes)
+    }
 }
