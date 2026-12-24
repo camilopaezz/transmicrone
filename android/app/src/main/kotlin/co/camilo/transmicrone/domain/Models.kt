@@ -10,6 +10,8 @@ data class Place(
     val disambiguator: String?,
     val queryParadero: String,
     val servicios: List<ServicioOption>,
+    /** Published position, absent in catalogs packed before nearby search. */
+    val coordinates: Coordinates? = null,
 )
 
 enum class PlaceKind { ESTACION, PARADERO }

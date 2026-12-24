@@ -126,6 +126,10 @@ def pack(src: dict) -> dict:
         rec["servicio_indices"] = indices
         if dis:
             rec["disambiguator"] = dis
+        # Five decimals is about one metre, enough to sort nearby places.
+        if pl.get("lat") is not None and pl.get("lon") is not None:
+            rec["lat"] = round(float(pl["lat"]), 5)
+            rec["lon"] = round(float(pl["lon"]), 5)
         places.append(rec)
 
     estaciones = sum(1 for p in places if p["kind"] == "estacion")

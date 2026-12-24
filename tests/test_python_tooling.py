@@ -144,6 +144,21 @@ class OperatingHoursTests(unittest.TestCase):
         ], "2026-10-13"), [])
 
 
+class PlacePositionTests(unittest.TestCase):
+    def test_packing_keeps_positions_rounded_to_about_a_metre(self):
+        def place(place_id, **position):
+            return {"place_id": place_id, "kind": "paradero", "name": place_id,
+                    "query_paradero": place_id, "served_painted": ["E48"], **position}
+        packed = pack_android_catalog.pack({
+            "servicios": [{"route_id": 7, "painted": "E48", "destino": "CAD"}],
+            "serving": [{"place_id": "A", "route_id": 7}, {"place_id": "B", "route_id": 7}],
+            "places": [place("A", lat=4.565647326811068, lon=-74.09712577981026), place("B", lat=None, lon=None)],
+        })["places"]
+        self.assertEqual((packed[0]["lat"], packed[0]["lon"]), (4.56565, -74.09713))
+        self.assertNotIn("lat", packed[1])
+        self.assertNotIn("lon", packed[1])
+
+
 class OfflineRouteTests(unittest.TestCase):
     def test_packing_preserves_order_repeated_visits_and_pass_through_stops(self):
         info = {"recorrido": {"data": [

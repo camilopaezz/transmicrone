@@ -29,4 +29,13 @@ class PackagedCatalogTest {
             place.servicios.map { it.painted }.containsAll(listOf("S48", "S43"))
         })
     }
+
+    @Test
+    fun packagedCatalogHasPositionsForNearbySearch() = runBlocking {
+        val catalog = AppContainer(InstrumentationRegistry.getInstrumentation().targetContext).catalog
+        val portal = catalog.place("estacion:TM0145")!!
+        val nearby = catalog.nearby(co.camilo.transmicrone.domain.Coordinates(4.56565, -74.09713), 500.0)
+        assertEquals(portal.placeId, nearby.first().place.placeId)
+        assertEquals(nearby.map { it.meters }.sorted(), nearby.map { it.meters })
+    }
 }

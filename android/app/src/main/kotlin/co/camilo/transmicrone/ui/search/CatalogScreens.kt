@@ -7,6 +7,9 @@ import co.camilo.transmicrone.ui.common.FloatingScreenHeader
 import co.camilo.transmicrone.ui.common.FloatingActionPanel
 import co.camilo.transmicrone.ui.common.RequestFailureNotice
 import co.camilo.transmicrone.ui.common.LocalScreenEntered
+import co.camilo.transmicrone.ui.common.nearbySection
+import co.camilo.transmicrone.ui.NearbyFailure
+import co.camilo.transmicrone.ui.NearbyState
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
@@ -60,6 +63,7 @@ fun CatalogSearchScreen(
     query: String, results: CatalogResults, searching: Boolean, failed: Boolean,
     onQuery: (String) -> Unit, onDetails: (CatalogEntry) -> Unit, onBack: () -> Unit,
     boards: List<Board> = emptyList(),
+    nearby: NearbyState = NearbyState.Idle, onNearby: () -> Unit = {}, onNearbySettings: (NearbyFailure) -> Unit = {},
 ) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -107,7 +111,10 @@ fun CatalogSearchScreen(
                             }
                         }
                     }
-                    item { Message(stringResource(R.string.catalog_search_example)) }
+                    nearbySection(nearby, { keyboard?.hide(); onNearby() }, onNearbySettings) { item, distance ->
+                        LocationRow(item.place, distance) { onDetails(CatalogEntry.Location(item.place)) }
+                    }
+                    if (nearby !is NearbyState.Found) item { Message(stringResource(R.string.catalog_search_example)) }
                 }
                 searching -> item {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -398,7 +405,7 @@ private fun ServiceRow(option: ServicioOption, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LocationRow(place: Place, onClick: () -> Unit) {
+private fun LocationRow(place: Place, distance: String? = null, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Icon(if (place.kind == PlaceKind.ESTACION) Icons.Default.Tram else Icons.Default.DirectionsBus, null,
@@ -407,6 +414,7 @@ private fun LocationRow(place: Place, onClick: () -> Unit) {
                 Text(place.name, style = MaterialTheme.typography.titleMedium)
                 Message(listOfNotNull(stringResource(if (place.kind == PlaceKind.ESTACION) R.string.kind_estacion else R.string.kind_paradero),
                     place.disambiguator, place.queryParadero).joinToString(" · "))
+                if (distance != null) Text(distance, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }

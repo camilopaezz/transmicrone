@@ -1,5 +1,7 @@
 package co.camilo.transmicrone.data.catalog
 
+import co.camilo.transmicrone.domain.Coordinates
+import co.camilo.transmicrone.domain.NearbyPlace
 import co.camilo.transmicrone.domain.Place
 import co.camilo.transmicrone.domain.PlaceKind
 import co.camilo.transmicrone.domain.ServicioOption
@@ -12,6 +14,7 @@ import co.camilo.transmicrone.domain.CatalogVariant
 import co.camilo.transmicrone.domain.ServiceRoute
 import co.camilo.transmicrone.domain.RouteStop
 import co.camilo.transmicrone.domain.matchingCatalogVariants
+import co.camilo.transmicrone.domain.nearbyPlaces
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -26,6 +29,9 @@ interface CatalogRepository {
     suspend fun explore(query: String, limit: Int = Int.MAX_VALUE): CatalogResults
     suspend fun service(painted: String, destino: String): CatalogEntry.Service?
     fun place(placeId: String): Place?
+
+    /** Places within [radiusMeters] of [origin], nearest first. Matching happens in memory. */
+    suspend fun nearby(origin: Coordinates, radiusMeters: Double): List<NearbyPlace> = emptyList()
     suspend fun generatedAt(): String?
     suspend fun routes(option: ServicioOption): List<ServiceRoute> = emptyList()
 
@@ -150,6 +156,19 @@ class JsonCatalogRepository internal constructor(
         return byId[placeId]
     }
 
+    override suspend fun nearby(origin: Coordinates, radiusMeters: Double): List<NearbyPlace> =
+        nearby(origin, radiusMeters) { emptyMap() }
+
+    /** [fallback] supplies positions by place ID, and is read only if this catalog lacks some. */
+    internal fun nearby(
+        origin: Coordinates, radiusMeters: Double, fallback: () -> Map<String, Coordinates>,
+    ): List<NearbyPlace> {
+        catalog()
+        val places = byId.values
+        val missing = if (places.any { it.coordinates == null }) fallback() else emptyMap()
+        return nearbyPlaces(places, origin, radiusMeters) { it.coordinates ?: missing[it.placeId] }
+    }
+
     override suspend fun explore(query: String, limit: Int): CatalogResults {
         val q = foldSearchText(query)
         if (q.isEmpty() || limit <= 0) return CatalogResults()
@@ -247,6 +266,8 @@ internal data class PackedPlace(
     @SerialName("query_paradero") val queryParadero: String,
     val servicios: List<PackedServicio> = emptyList(),
     @SerialName("servicio_indices") val servicioIndices: List<Int>? = null,
+    val lat: Double? = null,
+    val lon: Double? = null,
 ) {
     fun toPlace(options: List<ServicioOption>): Place = Place(
         placeId = placeId,
@@ -256,7 +277,22 @@ internal data class PackedPlace(
         disambiguator = disambiguator?.let(TextNorm::nfc)?.ifBlank { null },
         queryParadero = queryParadero,
         servicios = options,
+        coordinates = packedCoordinates(lat, lon),
     )
+}
+
+private fun packedCoordinates(lat: Double?, lon: Double?): Coordinates? =
+    if (lat != null && lon != null) Coordinates(lat, lon) else null
+
+/** Reads only place positions, without building a second catalog. */
+@Serializable
+internal data class PackedPositions(val places: List<Position> = emptyList()) {
+    @Serializable
+    data class Position(@SerialName("place_id") val placeId: String, val lat: Double? = null, val lon: Double? = null)
+
+    fun byPlaceId(): Map<String, Coordinates> = places.mapNotNull { place ->
+        packedCoordinates(place.lat, place.lon)?.let { place.placeId to it }
+    }.toMap()
 }
 
 @Serializable

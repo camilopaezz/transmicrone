@@ -4,7 +4,7 @@ TransMinuto combines arrivals for the services a person would take at one statio
 
 ## Saved boards
 
-1. Search for a station or stop by name or code.
+1. Search for a station or stop by name or code, or ask for the ones nearby.
 2. Select its services and optionally name the board.
 3. Save it and repeat for other boarding places.
 
@@ -26,9 +26,19 @@ Search finds services by code or destination and places by name or code. Matchin
 
 Published operating hours describe service availability, not the time a bus passes a particular stop. Public catalog variant IDs remain separate from GTFS and live-feed route IDs.
 
+## Nearby places
+
+`Buscar cerca de mí`, in the place step of board setup and in Buscar, lists stations and stops near the rider, nearest first, with the distance to each. It is optional; search by name or code works the same without it.
+
+- **When**: only after the rider taps that action or `Actualizar`. The first tap asks for Android's location permission. The app never asks at launch and never reads location in the background; leaving the app stops a request in progress.
+- **What**: one position per tap, from Android's own location service, with a 15 second limit. Approximate location is enough. Without a precise position, the search reaches further and distances are marked as approximate.
+- **Where it goes**: nowhere. The position is compared in memory with the packaged catalog's coordinates and then dropped. It is not stored, logged, or sent, including to the arrivals feed and the catalog host. The resulting list stays in memory until the rider returns home. If the rider picks a place, its code is used like any searched place.
+
+The list covers places within 1.5 km, widened by the position's accuracy up to 4.5 km. It holds the nearest 40 places plus any farther stations in range. Distances are straight lines, not walking routes.
+
 ## Boundaries
 
-The app has no journey planner, map, bus recommendation, departure-time prediction, account requirement, background tracking, arrival notification, or trip-history recording. It does not use personal location. Crowding is shown only when reported by the feed.
+The app has no journey planner, map, bus recommendation, departure-time prediction, account requirement, background tracking, arrival notification, or trip-history recording. It uses personal location only for [nearby places](#nearby-places). Crowding is shown only when reported by the feed.
 
 Read [feed.md](feed.md), [arrivals.md](arrivals.md), and [join.md](join.md) before integrating or testing live endpoints. Access depends on the unofficial host, Colombian egress, configured app ID, and persistent installation UUID. A successful fetch can return no nearby vehicles.
 

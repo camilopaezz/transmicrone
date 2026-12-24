@@ -8,6 +8,9 @@ import co.camilo.transmicrone.ui.common.FloatingActionPanel
 import co.camilo.transmicrone.ui.common.RequestFailureNotice
 import co.camilo.transmicrone.ui.common.LocalScreenEntered
 import co.camilo.transmicrone.ui.common.SegmentedStackFontScale
+import co.camilo.transmicrone.ui.common.nearbySection
+import co.camilo.transmicrone.ui.NearbyFailure
+import co.camilo.transmicrone.ui.NearbyState
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateColorAsState
@@ -65,6 +68,8 @@ fun SetupScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     catalogLoadFailed: Boolean = false, searchFailed: Boolean = false, saveFailed: Boolean = false,
     customName: String = "", onCustomName: (String) -> Unit = {},
+    nearby: NearbyState = NearbyState.Idle, onNearby: () -> Unit = {},
+    onNearbySettings: (NearbyFailure) -> Unit = {}, onPickNearby: (Place) -> Unit = onPick,
 ) {
     var confirmingDelete by remember(isEditing, editingBoardName) { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }
@@ -74,13 +79,19 @@ fun SetupScreen(
     // Read the query only where it is shown, so typing recomposes the field and the list, not the screen.
     val serviceQuery = rememberSaveable(place?.placeId) { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
-    val repeatedNames = remember(results) { results.groupingBy { it.name }.eachCount() }
-    val repeatedLocations = remember(results) {
-        results.groupingBy { Triple(it.name, it.kind, it.disambiguator?.trim().orEmpty()) }.eachCount()
+    // Nearby places show only while the search field is empty, so typing always wins.
+    val showNearby = place == null && query.isBlank()
+    val listed = if (showNearby) (nearby as? NearbyState.Found)?.places.orEmpty().map { it.place } else results
+    val repeatedNames = remember(listed) { listed.groupingBy { it.name }.eachCount() }
+    val repeatedLocations = remember(listed) {
+        listed.groupingBy { Triple(it.name, it.kind, it.disambiguator?.trim().orEmpty()) }.eachCount()
     }
     val screenEntered = LocalScreenEntered.current
     LaunchedEffect(place == null, screenEntered) {
-        if (place == null && screenEntered) {
+        if (showNearby && nearby != NearbyState.Idle) {
+            // Coming back to the nearby list keeps it in view instead of raising the keyboard.
+            keyboard?.hide()
+        } else if (place == null && screenEntered) {
             searchFocus.requestFocus()
             keyboard?.show()
         } else if (place != null) {
@@ -159,6 +170,14 @@ fun SetupScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
+                        }
+                        if (showNearby) nearbySection(nearby, { keyboard?.hide(); onNearby() }, onNearbySettings) { item, distance ->
+                            PlaceRow(
+                                item.place,
+                                leadWithAddress = repeatedNames.getOrDefault(item.place.name, 0) > 1,
+                                showCode = repeatedLocations.getOrDefault(Triple(item.place.name, item.place.kind, item.place.disambiguator?.trim().orEmpty()), 0) > 1,
+                                distance = distance,
+                            ) { onPickNearby(item.place) }
                         }
                         if (query.length >= 2 && (!catalogReady || searching || results.isEmpty()) && !catalogLoadFailed && !searchFailed) item {
                             val loading = !catalogReady || searching
@@ -311,7 +330,7 @@ private fun ServiceOptionRow(option: ServicioOption, checked: Boolean, onToggle:
 }
 
 @Composable
-private fun PlaceRow(place: Place, leadWithAddress: Boolean = false, showCode: Boolean = false, onClick: () -> Unit) {
+private fun PlaceRow(place: Place, leadWithAddress: Boolean = false, showCode: Boolean = false, distance: String? = null, onClick: () -> Unit) {
     val kind = stringResource(if (place.kind == PlaceKind.ESTACION) R.string.kind_estacion else R.string.kind_paradero)
     val address = place.disambiguator?.takeIf { it.isNotBlank() }
     val useAddress = leadWithAddress && address != null
@@ -325,6 +344,7 @@ private fun PlaceRow(place: Place, leadWithAddress: Boolean = false, showCode: B
                 Text(if (useAddress) address.orEmpty() else place.name, style = MaterialTheme.typography.titleMedium)
                 Text(listOfNotNull(if (useAddress) place.name else null, kind, if (useAddress) null else address).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (distance != null) Text(distance, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 if (showCode) Text(stringResource(R.string.setup_place_code, place.queryParadero),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

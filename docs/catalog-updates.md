@@ -294,6 +294,10 @@ The daily job rejects an artifact above Android's limits of 5 MiB compressed or
 either limit, the job adds a `size_warnings` entry and a workflow warning so an
 app release can raise the limits first.
 
+Place positions (`lat`, `lon`) are optional in the packed format. Downloads packed
+before nearby search lack them, and an unchanged catalog is not republished just to
+add them. For any place without a position, Android uses the packaged catalog's.
+
 Saved boards continue using their stored station or stop code and selected
 service IDs for arrivals. Downloading a new catalog does not rewrite those
 records. Automatic reconciliation of saved identifiers is a separate change.
