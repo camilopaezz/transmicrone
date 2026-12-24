@@ -100,6 +100,7 @@ fun HomeScreen(
     onSearch: () -> Unit = {},
     onSettings: () -> Unit = {},
     allowCollapse: Boolean = rememberDockCollapseEnabled(),
+    scheduledOpens: Int = 0,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compactHeight = maxHeight < 480.dp || maxHeight / maxOf(1f, LocalDensity.current.fontScale) < 360.dp
@@ -190,10 +191,16 @@ fun HomeScreen(
         }
         val showSwipeHint = boards.size > 1 && !swipeHintDismissed
         var synchronizingSelection by remember { mutableStateOf(false) }
+        // A board opened by its time window is already there when the rider looks; it does not slide in.
+        val shownOpens = remember { intArrayOf(scheduledOpens) }
         LaunchedEffect(index, boardIds) {
+            val jump = shownOpens[0] != scheduledOpens
+            shownOpens[0] = scheduledOpens
             synchronizingSelection = true
             try {
-                if (pager.currentPage != index) pager.animateScrollToPage(index)
+                if (pager.currentPage != index) {
+                    if (jump) pager.scrollToPage(index) else pager.animateScrollToPage(index)
+                }
             } finally {
                 synchronizingSelection = false
             }

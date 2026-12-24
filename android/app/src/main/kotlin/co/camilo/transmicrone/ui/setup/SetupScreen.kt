@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.ImeAction
 import co.camilo.transmicrone.R
+import co.camilo.transmicrone.domain.BoardWindow
 import co.camilo.transmicrone.domain.Place
 import co.camilo.transmicrone.domain.PlaceKind
 import co.camilo.transmicrone.domain.ServiceFilter
@@ -65,6 +66,7 @@ fun SetupScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     catalogLoadFailed: Boolean = false, searchFailed: Boolean = false, saveFailed: Boolean = false,
     customName: String = "", onCustomName: (String) -> Unit = {},
+    window: BoardWindow? = null, onWindow: (BoardWindow?) -> Unit = {},
 ) {
     var confirmingDelete by remember(isEditing, editingBoardName) { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }
@@ -263,6 +265,7 @@ fun SetupScreen(
                                 keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
                             )
                         }
+                        if (!filtering) item(key = "board-window") { BoardWindowFields(window, onWindow) }
                         if (!filtering) item { Text(stringResource(R.string.choose_servicios), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(4.dp)) }
                         items(visibleServices, key = { it.key() }) { option ->
                             ServiceOptionRow(option, option.key() in selected, onToggle)

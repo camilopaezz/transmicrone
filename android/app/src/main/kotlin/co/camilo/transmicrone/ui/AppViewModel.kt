@@ -2,9 +2,12 @@ package co.camilo.transmicrone.ui
 
 import co.camilo.transmicrone.domain.*
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
 import co.camilo.transmicrone.BuildConfig
 import co.camilo.transmicrone.data.ArrivalsRepository
 import co.camilo.transmicrone.data.catalog.CatalogRepository
@@ -23,7 +26,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+
+/** Time in the background after which coming back counts as a new visit and board windows apply again. */
+internal val VISIT_GAP: Duration = Duration.ofMinutes(15)
+private const val LEFT_AT = "left_at"
 
 enum class Screen { HOME, SETUP, SEARCH, DETAILS, SETTINGS }
 
@@ -96,6 +105,8 @@ data class UiState(
     val boards: List<BoardView> = emptyList(),
     val boardsReady: Boolean = false,
     val pageIndex: Int = 0,
+    /** Grows when a board's window picks the page, so home shows it at once instead of paging to it. */
+    val scheduledOpens: Int = 0,
     val started: Boolean = false,
     val setupQuery: String = "",
     val setupResults: List<Place> = emptyList(),
@@ -103,6 +114,7 @@ data class UiState(
     val setupPlace: Place? = null,
     val setupSelected: Set<String> = emptySet(),
     val setupCustomName: String = "",
+    val setupWindow: BoardWindow? = null,
     val editingBoardId: String? = null,
     val catalogReady: Boolean = false,
     val catalogLoadFailed: Boolean = false,
@@ -129,6 +141,8 @@ class AppViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val compute: CoroutineDispatcher = Dispatchers.Default,
     private val routeRepository: RouteRepository,
+    private val savedState: SavedStateHandle = SavedStateHandle(),
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : ViewModel() {
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
@@ -157,6 +171,8 @@ class AppViewModel(
     @Volatile private var pendingManualRefresh = false
     private val boardMutation = Mutex()
     private var boardDeletion: BoardDeletion? = null
+    /** A visit has begun and its opening board is still to be chosen, once the boards are loaded. */
+    private var visitOpening = false
 
     init {
         viewModelScope.launch {
@@ -175,10 +191,38 @@ class AppViewModel(
     }
 
     fun setStarted(started: Boolean) {
+        if (started != _state.value.started) {
+            if (started) {
+                // The saved state outlives a process killed in the background, so a short absence
+                // stays part of the same visit and keeps the board the rider chose.
+                val leftAt = savedState.get<Long>(LEFT_AT)
+                if (leftAt == null || clock.now().toEpochMilli() - leftAt >= VISIT_GAP.toMillis()) visitOpening = true
+            } else if (!visitOpening) savedState[LEFT_AT] = clock.now().toEpochMilli()
+        }
         _state.update { it.copy(started = started) }
+        val ui = _state.value
+        if (ui.boardsReady) takeScheduledPage(ui.boards)?.let { page ->
+            if (page != ui.pageIndex) _state.update { it.copy(pageIndex = page, scheduledOpens = it.scheduledOpens + 1) }
+        }
         if (started) restartLoop() else stopPolling()
         // Home shows no catalog-derived results, so a downloaded catalog can take over here.
         if (started && _state.value.screen == Screen.HOME) activateLatestCatalog { it.screen == Screen.HOME }
+    }
+
+    /**
+     * The page whose window covers the current local time, at most once per visit. It becomes the
+     * last selected board, as if the rider had swiped to it.
+     */
+    private fun takeScheduledPage(views: List<BoardView>): Int? {
+        if (!visitOpening || !_state.value.started) return null
+        visitOpening = false
+        val time = clock.now().atZone(zone()).toLocalTime()
+        val id = views.map { it.board }.scheduledAt(time)?.boardId ?: return null
+        if (lastPersistedId != id) viewModelScope.launch {
+            // Opening the app must not depend on this write; the board still shows without it.
+            try { boards.setLastBoard(id) } catch (_: java.io.IOException) {}
+        }
+        return views.indexOfFirst { it.board.boardId == id }
     }
 
     /**
@@ -250,6 +294,7 @@ class AppViewModel(
                     catalogReady = it.catalogReady && !placeLookupFailed,
                     setupPlace = editingPlace,
                     setupCustomName = editing?.displayName?.takeIf { it != editingPlace?.name }.orEmpty(),
+                    setupWindow = editing?.window,
                     setupSelected = editing?.servicios?.map { s -> s.key() }?.toSet() ?: emptySet(),
                 )
             }
@@ -562,6 +607,10 @@ class AppViewModel(
         _state.update { it.copy(setupCustomName = name.replace('\n', ' ').replace('\r', ' '), setupSaveFailed = false) }
     }
 
+    fun onSetupWindow(window: BoardWindow?) {
+        _state.update { it.copy(setupWindow = window, setupSaveFailed = false) }
+    }
+
     fun saveSetup() {
         val st = _state.value
         val place = st.setupPlace ?: return
@@ -582,6 +631,7 @@ class AppViewModel(
             servicios = selected.map {
                 SelectedServicio(it.painted, it.destino, it.routeIds, it.color)
             },
+            window = st.setupWindow,
         )
         viewModelScope.launch {
             try {
@@ -662,7 +712,7 @@ class AppViewModel(
                 previous.copy(board = board)
             } else BoardView(board = board, cache = arrivals.cached(board)).withCache()
         }
-        val idx = snap.lastBoardId?.let { id ->
+        val idx = takeScheduledPage(views) ?: snap.lastBoardId?.let { id ->
             views.indexOfFirst { it.board.boardId == id }.takeIf { it >= 0 }
         } ?: current.pageIndex.coerceAtMost((views.size - 1).coerceAtLeast(0))
         val page = if (views.isEmpty()) 0 else idx.coerceIn(0, views.lastIndex)
@@ -775,7 +825,7 @@ class AppViewModel(
         private val compute: CoroutineDispatcher = Dispatchers.Default,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
             return AppViewModel(
                 container.catalog,
                 container.boards,
@@ -784,6 +834,7 @@ class AppViewModel(
                 io,
                 compute,
                 container.routes,
+                extras.createSavedStateHandle(),
             ) as T
         }
     }
