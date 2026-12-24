@@ -75,6 +75,8 @@ fun SetupScreen(
     val filterable = place != null && place.servicios.size > ServiceFilter.THRESHOLD
     // Read the query only where it is shown, so typing recomposes the field and the list, not the screen.
     val serviceQuery = rememberSaveable(place?.placeId) { mutableStateOf("") }
+    // Which end of the time window is being picked: true for the start, null when closed.
+    var pickingStart by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
     val repeatedNames = remember(results) { results.groupingBy { it.name }.eachCount() }
     val repeatedLocations = remember(results) {
@@ -88,6 +90,9 @@ fun SetupScreen(
         } else if (place != null) {
             keyboard?.hide()
         }
+    }
+    pickingStart?.let { start ->
+        if (window != null) BoardWindowTimeDialog(window, start, { pickingStart = null }, onWindow)
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val inlineActions = maxHeight < 480.dp || WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
@@ -265,7 +270,7 @@ fun SetupScreen(
                                 keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
                             )
                         }
-                        if (!filtering) item(key = "board-window") { BoardWindowFields(window, onWindow) }
+                        if (!filtering) item(key = "board-window") { BoardWindowFields(window, onWindow) { pickingStart = it } }
                         if (!filtering) item { Text(stringResource(R.string.choose_servicios), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(4.dp)) }
                         items(visibleServices, key = { it.key() }) { option ->
                             ServiceOptionRow(option, option.key() in selected, onToggle)

@@ -30,11 +30,10 @@ private val DefaultWindow = BoardWindow(LocalTime.of(6, 0), LocalTime.of(9, 0))
 
 /** Optional hours in which the app opens on this board. The times appear once the switch is on. */
 @Composable
-internal fun BoardWindowFields(window: BoardWindow?, onWindow: (BoardWindow?) -> Unit) {
+internal fun BoardWindowFields(window: BoardWindow?, onWindow: (BoardWindow?) -> Unit, onPickTime: (start: Boolean) -> Unit) {
     // Turning the switch off and on again keeps the times already chosen.
     var lastWindow by remember { mutableStateOf(window ?: DefaultWindow) }
     if (window != null) lastWindow = window
-    var pickingStart by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val rows = if (window == null) 1 else 3
     Column {
         SegmentedRow(0, rows, stringResource(R.string.board_window),
@@ -44,21 +43,25 @@ internal fun BoardWindowFields(window: BoardWindow?, onWindow: (BoardWindow?) ->
             Switch(checked = window != null, onCheckedChange = null, modifier = Modifier.padding(end = 8.dp))
         }
         if (window != null) {
-            TimeRow(1, rows, stringResource(R.string.board_window_start), window.start) { pickingStart = true }
+            TimeRow(1, rows, stringResource(R.string.board_window_start), window.start) { onPickTime(true) }
             TimeRow(2, rows, stringResource(R.string.board_window_end), window.end, supporting = when {
                 window.allDay -> stringResource(R.string.board_window_all_day)
                 window.crossesMidnight -> stringResource(R.string.board_window_next_day)
                 else -> null
-            }) { pickingStart = false }
+            }) { onPickTime(false) }
         }
     }
-    val start = pickingStart
-    if (window != null && start != null) TimeDialog(
+}
+
+/** Belongs to the screen, not the list: rotating can scroll the rows away while a time is being picked. */
+@Composable
+internal fun BoardWindowTimeDialog(window: BoardWindow, start: Boolean, onDismiss: () -> Unit, onWindow: (BoardWindow) -> Unit) {
+    TimeDialog(
         title = stringResource(if (start) R.string.board_window_start else R.string.board_window_end),
         initial = if (start) window.start else window.end,
-        onDismiss = { pickingStart = null },
+        onDismiss = onDismiss,
         onPick = { time ->
-            pickingStart = null
+            onDismiss()
             onWindow(if (start) window.copy(start = time) else window.copy(end = time))
         },
     )

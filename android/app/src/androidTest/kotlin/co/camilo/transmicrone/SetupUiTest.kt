@@ -1,22 +1,29 @@
 package co.camilo.transmicrone
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import co.camilo.transmicrone.domain.BoardWindow
 import co.camilo.transmicrone.domain.Place
 import co.camilo.transmicrone.domain.PlaceKind
@@ -89,7 +96,7 @@ class SetupUiTest {
                     window = window.value, onWindow = { window.value = it })
             }
         }
-        compose.onNode(hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Mostrar a cierta hora"))
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Mostrar a cierta hora"))
         compose.onNodeWithText("Desde").assertDoesNotExist()
         compose.onNodeWithText("Mostrar a cierta hora").performClick()
         compose.runOnIdle {
@@ -102,6 +109,30 @@ class SetupUiTest {
         compose.onNodeWithText("Mostrar a cierta hora").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(null, window.value) }
         compose.onNodeWithText("Hasta").assertDoesNotExist()
+    }
+
+    @Test
+    fun timePickerStaysOpenWhenRotatingScrollsItsRowAway() {
+        val height = mutableStateOf(2000.dp)
+        val window = BoardWindow(LocalTime.of(6, 0), LocalTime.of(10, 0))
+        compose.setContent {
+            TransmicroneTheme {
+                Box(Modifier.heightIn(max = height.value)) {
+                    SetupScreen("", emptyList(), place, setOf(service.key()), true, false,
+                        onQuery = {}, onPick = {}, onToggle = {}, onSave = {}, onBack = {}, window = window)
+                }
+            }
+        }
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText("Hasta"))
+        compose.onNodeWithText("Hasta").performClick()
+        compose.onNodeWithText("Listo").assertIsDisplayed()
+        compose.runOnIdle { height.value = 240.dp }
+        list.performScrollToIndex(0)
+        compose.onNodeWithText("Mostrar a cierta hora").assertDoesNotExist()
+        compose.onNodeWithText("Listo").assertIsDisplayed()
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.onNodeWithText("Listo").assertDoesNotExist()
     }
 
     @Test
