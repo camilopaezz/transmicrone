@@ -106,12 +106,14 @@ android {
         debug {
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
+            resValue("string", "launcher_name", "TransMinuto debug")
             buildConfigField("boolean", "MOCK_FEED", providers.gradleProperty("mockFeed").orElse("false").get().toBoolean().toString())
         }
         create("device") {
             initWith(getByName("release"))
             // Update the development app in place without debugger overhead.
             applicationIdSuffix = ".debug"
+            resValue("string", "launcher_name", "TransMinuto debug")
             signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
             matchingFallbacks += "release"
@@ -136,6 +138,13 @@ android {
             isDebuggable = false
             matchingFallbacks += "release"
         }
+    }
+
+    sourceSets {
+        // The device build is the development app, so it keeps the debug icon.
+        getByName("device").res.srcDir("src/debug/res")
+        // Pull request builds are not the released app either; their name carries the number.
+        getByName("pr").res.srcDir("src/preview/res")
     }
 
     compileOptions {

@@ -111,3 +111,5 @@ Tags such as `v0.1.0-alpha.1` trigger `.github/workflows/prerelease.yml`. The wo
 Repository secrets are `ANDROID_SIGNING_KEYSTORE`, containing the base64-encoded keystore, `ANDROID_SIGNING_STORE_PASSWORD`, `ANDROID_SIGNING_KEY_ALIAS`, `ANDROID_SIGNING_KEY_PASSWORD`, and `TRANSMICRONE_APP_ID`. Keep an offline recovery copy of the permanent key and passwords. Local signing reads the ignored `signing.local.properties` with `STORE_FILE`, `STORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`.
 
 Release uses `co.camilo.transmicrone`; development builds use `co.camilo.transmicrone.debug`. Saved boards belong to their installation and do not transfer automatically between these packages.
+
+Each build has its own launcher icon and name, so they are easy to tell apart on one phone. Release is red and named TransMinuto. Debug and `device` builds are green with a DEBUG band and named TransMinuto debug. Preview builds are blue with a PREVIEW band and named TransMinuto preview; pull request builds share that icon and are named TransMinuto PR and the number.
