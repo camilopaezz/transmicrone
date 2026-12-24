@@ -72,12 +72,13 @@ class PlatformLocationSource(private val context: Context) : LocationSource {
 
     @SuppressLint("MissingPermission") // current() checks it and handles a revocation.
     private suspend fun firstFix(manager: LocationManager, providers: List<String>): Location? {
-        val cancellation = CancellationSignal()
+        // A signal keeps one listener, so each provider needs its own to be stopped.
+        val requests = providers.map { it to CancellationSignal() }
         val executor = ContextCompat.getMainExecutor(context)
         try {
             return suspendCancellableCoroutine { waiting: CancellableContinuation<Location?> ->
                 var pending = providers.size
-                providers.forEach { provider ->
+                requests.forEach { (provider, cancellation) ->
                     LocationManagerCompat.getCurrentLocation(manager, provider, cancellation, executor) { location ->
                         pending--
                         if (waiting.isActive && (location != null || pending == 0)) waiting.resume(location)
@@ -86,7 +87,7 @@ class PlatformLocationSource(private val context: Context) : LocationSource {
             }
         } finally {
             // Also stops the slower provider once one has answered.
-            cancellation.cancel()
+            requests.forEach { (_, cancellation) -> cancellation.cancel() }
         }
     }
 
