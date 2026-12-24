@@ -8,6 +8,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import co.camilo.transmicrone.domain.Coordinates
@@ -46,7 +47,7 @@ class PlatformLocationSource(private val context: Context) : LocationSource {
         val providers = providers(manager)
         if (providers.isEmpty()) return LocationResult.NoFix
         val location = try {
-            firstFix(manager, providers)
+            recentApproximate(manager, providers) ?: firstFix(manager, providers)
         } catch (_: SecurityException) {
             // Permission can be revoked between the check and the request.
             return LocationResult.NoPermission
@@ -67,6 +68,19 @@ class PlatformLocationSource(private val context: Context) : LocationSource {
             if (LocationManager.GPS_PROVIDER in enabled && (Build.VERSION.SDK_INT >= 31 ||
                 context.isGranted(Manifest.permission.ACCESS_FINE_LOCATION))) add(LocationManager.GPS_PROVIDER)
         }
+    }
+
+    /**
+     * With approximate permission only, Android holds a new request back while the provider's last
+     * position is under ten minutes old, so the request would time out. Use that position instead.
+     */
+    @SuppressLint("MissingPermission") // current() checks it and handles a revocation.
+    private fun recentApproximate(manager: LocationManager, providers: List<String>): Location? {
+        if (context.isGranted(Manifest.permission.ACCESS_FINE_LOCATION)) return null
+        val oldest = SystemClock.elapsedRealtimeNanos() - APPROXIMATE_INTERVAL_NANOS
+        return providers.mapNotNull(manager::getLastKnownLocation)
+            .filter { it.elapsedRealtimeNanos > oldest }
+            .maxByOrNull { it.elapsedRealtimeNanos }
     }
 
     @SuppressLint("MissingPermission") // current() checks it and handles a revocation.
@@ -92,5 +106,6 @@ class PlatformLocationSource(private val context: Context) : LocationSource {
 
     private companion object {
         const val UNKNOWN_ACCURACY_METERS = 2_000.0
+        const val APPROXIMATE_INTERVAL_NANOS = 10 * 60 * 1_000_000_000L
     }
 }
