@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's own logo, smaller and higher, above the band that names this build. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android"
+    android:paddingMode="stack">
+    <item>
+        <inset
+            android:drawable="@drawable/ic_launcher_foreground"
+            android:insetLeft="9%"
+            android:insetTop="1%"
+            android:insetRight="9%"
+            android:insetBottom="17%" />
+    </item>
+    <item android:drawable="@drawable/ic_launcher_badge" />
+</layer-list>
