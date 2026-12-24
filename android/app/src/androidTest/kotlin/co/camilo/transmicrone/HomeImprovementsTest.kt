@@ -149,6 +149,28 @@ class HomeImprovementsTest {
         compose.onNodeWithText("12 de 12").assertIsDisplayed()
     }
 
+    @Test fun boardOpenedByItsTimeWindowAppearsWithoutPaging() {
+        val boards = (1..3).map { BoardView(board.copy(boardId = "$it", displayName = "Tablero $it"), listOf(arrival)) }
+        val page = mutableIntStateOf(2)
+        val opens = mutableIntStateOf(0)
+        compose.setContent { TransmicroneTheme {
+            HomeScreen(boards, page.intValue, { page.intValue = it }, {}, {}, {}, scheduledOpens = opens.intValue)
+        } }
+        compose.onNodeWithText("3 de 3").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle {
+            page.intValue = 0
+            opens.intValue = 1
+        }
+        compose.waitForIdle()
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        compose.onNodeWithText("1 de 3").assertIsDisplayed()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(0, page.intValue) }
+        compose.onNodeWithText("1 de 3").assertIsDisplayed()
+    }
+
     @Test fun hintDismissalDoesNotMoveArrivalsAndSurvivesNavigationAndRestoration() {
         val restoration = StateRestorationTester(compose)
         val showHome = mutableStateOf(true)

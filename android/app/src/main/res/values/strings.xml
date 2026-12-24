@@ -155,7 +155,7 @@
     <string name="board_window_end">Hasta</string>
     <string name="board_window_next_day">Del día siguiente</string>
     <string name="board_window_all_day">Todo el día</string>
-    <string name="board_window_accept">Aceptar</string>
+    <string name="board_window_accept">Listo</string>
     <string name="board_header_page">" · %1$d/%2$d"</string>
     <string name="arrivals_failure_previous">Las llegadas que ves son de antes y pueden haber cambiado.</string>
     <string name="request_failure_transport">No hay conexión con el servicio de llegadas. Revisa tu internet e inténtalo de nuevo.</string>

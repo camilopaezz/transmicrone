@@ -35,7 +35,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -118,7 +118,9 @@ fun HomeScreen(
         val index = pageIndex.coerceIn(0, boards.lastIndex)
         // Pager callbacks can outlive the composition that supplied them.
         val pagerBoards = remember { mutableStateOf(boards) }
-        val pager = rememberPagerState(initialPage = index, pageCount = { pagerBoards.value.size })
+        // A board opened by its time window starts a new pager on its page, so no frame shows the old board.
+        // The page is not saved with the UI: after process death it could belong to an earlier visit.
+        val pager = remember(scheduledOpens) { PagerState(currentPage = index) { pagerBoards.value.size } }
         val boardIds = boards.map { it.board.boardId }
         val scrolling = pager.isScrollInProgress
         var settledBoards by remember { mutableStateOf(boards) }
@@ -191,17 +193,10 @@ fun HomeScreen(
         }
         val showSwipeHint = boards.size > 1 && !swipeHintDismissed
         var synchronizingSelection by remember { mutableStateOf(false) }
-        // A board opened by its time window is already there when the rider looks; it does not slide in.
-        // The first pass jumps too: Android can restore the pager on the page of an earlier visit.
-        val shownOpens = remember { intArrayOf(-1) }
-        LaunchedEffect(index, boardIds) {
-            val jump = shownOpens[0] != scheduledOpens
-            shownOpens[0] = scheduledOpens
+        LaunchedEffect(pager, index, boardIds) {
             synchronizingSelection = true
             try {
-                if (pager.currentPage != index) {
-                    if (jump) pager.scrollToPage(index) else pager.animateScrollToPage(index)
-                }
+                if (pager.currentPage != index) pager.animateScrollToPage(index)
             } finally {
                 synchronizingSelection = false
             }

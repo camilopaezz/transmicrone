@@ -97,7 +97,7 @@ class SetupUiTest {
             window.value = BoardWindow(LocalTime.of(22, 0), LocalTime.of(1, 0))
         }
         compose.onNodeWithText("Del día siguiente").performScrollTo().assertIsDisplayed().performClick()
-        compose.onNodeWithText("Aceptar").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Listo").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(BoardWindow(LocalTime.of(22, 0), LocalTime.of(1, 0)), window.value) }
         compose.onNodeWithText("Mostrar a cierta hora").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(null, window.value) }
