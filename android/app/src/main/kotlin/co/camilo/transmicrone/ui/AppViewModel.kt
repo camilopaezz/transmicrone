@@ -45,6 +45,8 @@ private data class BoardDeletion(
     val lastBoardIdAfterDelete: String?,
 )
 
+private class PendingSelection(val boardId: String)
+
 data class BoardView(
     val board: Board,
     val arrivals: List<co.camilo.transmicrone.domain.Arrival> = emptyList(),
@@ -168,6 +170,8 @@ class AppViewModel(
     private var setupDraftPlaceId: String? = null
     @Volatile private var fetchGeneration: Long = 0
     private var lastPersistedId: String? = null
+    /** The newest selection still being saved. Older snapshots must not undo it. */
+    private var pendingSelection: PendingSelection? = null
     @Volatile private var pendingManualRefresh = false
     private val boardMutation = Mutex()
     private var boardDeletion: BoardDeletion? = null
@@ -218,11 +222,24 @@ class AppViewModel(
         visitOpening = false
         val time = clock.now().atZone(zone()).toLocalTime()
         val id = views.map { it.board }.scheduledAt(time)?.boardId ?: return null
-        if (lastPersistedId != id) viewModelScope.launch {
-            // Opening the app must not depend on this write; the board still shows without it.
-            try { boards.setLastBoard(id) } catch (_: java.io.IOException) {}
-        }
+        saveSelection(id)
         return views.indexOfFirst { it.board.boardId == id }
+    }
+
+    private fun saveSelection(id: String) {
+        if ((pendingSelection?.boardId ?: lastPersistedId) == id) return
+        val selection = PendingSelection(id)
+        pendingSelection = selection
+        viewModelScope.launch {
+            try {
+                boards.setLastBoard(id)
+                lastPersistedId = id
+            } catch (_: java.io.IOException) {
+                // The board still shows; only remembering it for the next visit failed.
+            } finally {
+                if (pendingSelection === selection) pendingSelection = null
+            }
+        }
     }
 
     /**
@@ -259,9 +276,7 @@ class AppViewModel(
             _state.update { it.copy(pageIndex = index) }
             restartLoop(quiet = true)
         }
-        if (lastPersistedId != id) {
-            viewModelScope.launch { boards.setLastBoard(id) }
-        }
+        saveSelection(id)
     }
 
     fun openSetup(editId: String? = null) {
@@ -712,7 +727,7 @@ class AppViewModel(
                 previous.copy(board = board)
             } else BoardView(board = board, cache = arrivals.cached(board)).withCache()
         }
-        val idx = takeScheduledPage(views) ?: snap.lastBoardId?.let { id ->
+        val idx = takeScheduledPage(views) ?: (pendingSelection?.boardId ?: snap.lastBoardId)?.let { id ->
             views.indexOfFirst { it.board.boardId == id }.takeIf { it >= 0 }
         } ?: current.pageIndex.coerceAtMost((views.size - 1).coerceAtLeast(0))
         val page = if (views.isEmpty()) 0 else idx.coerceIn(0, views.lastIndex)

@@ -21,9 +21,11 @@ import co.camilo.transmicrone.domain.*
 import co.camilo.transmicrone.ui.AppViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -166,6 +168,23 @@ class BoardWindowTest {
         assertEquals("home", shown())
         // Each short absence is measured from the last time the app was visible.
         leaveFor(14)
+        assertEquals("home", shown())
+    }
+
+    @Test
+    fun manualChoiceWinsWhileTheScheduledOneIsStillBeingSaved() = visit("07:30", last = "home") {
+        repository.selectionDelayMs = 100
+        start()
+        assertEquals("uni", shown())
+        test.advanceTimeBy(50)
+        choose("home")
+        test.advanceTimeBy(51)
+        test.runCurrent()
+        assertEquals("uni", repository.snapshot().lastBoardId)
+        assertEquals("home", shown())
+        test.advanceTimeBy(100)
+        test.runCurrent()
+        assertEquals("home", repository.snapshot().lastBoardId)
         assertEquals("home", shown())
     }
 
@@ -317,7 +336,8 @@ private class WindowBoards(initial: BoardSnapshot) : BoardRepository {
     override suspend fun save(board: Board) { state.value = state.value.saving(board) }
     override suspend fun move(boardId: String, offset: Int) { state.value = state.value.moving(boardId, offset) }
     override suspend fun delete(boardId: String) { state.value = state.value.deleting(boardId) }
-    override suspend fun setLastBoard(boardId: String?) { state.value = state.value.copy(lastBoardId = boardId) }
+    var selectionDelayMs = 0L
+    override suspend fun setLastBoard(boardId: String?) { delay(selectionDelayMs); state.value = state.value.copy(lastBoardId = boardId) }
     override suspend fun restoreDeleted(board: Board, originalOrder: List<String>, previousLastBoardId: String?, lastBoardIdAfterDelete: String?) {
         state.value = state.value.restoringDeleted(board, originalOrder, previousLastBoardId, lastBoardIdAfterDelete)
     }

@@ -192,7 +192,8 @@ fun HomeScreen(
         val showSwipeHint = boards.size > 1 && !swipeHintDismissed
         var synchronizingSelection by remember { mutableStateOf(false) }
         // A board opened by its time window is already there when the rider looks; it does not slide in.
-        val shownOpens = remember { intArrayOf(scheduledOpens) }
+        // The first pass jumps too: Android can restore the pager on the page of an earlier visit.
+        val shownOpens = remember { intArrayOf(-1) }
         LaunchedEffect(index, boardIds) {
             val jump = shownOpens[0] != scheduledOpens
             shownOpens[0] = scheduledOpens
