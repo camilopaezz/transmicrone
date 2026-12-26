@@ -4,7 +4,7 @@ TransMinuto combines arrivals for the services a person would take at one statio
 
 ## Saved boards
 
-1. Search for a station or stop by name or code.
+1. Search for a station or stop by name or code, or ask for the ones nearby.
 2. Select its services and optionally name the board or give it a time window.
 3. Save it and repeat for other boarding places.
 
@@ -28,9 +28,21 @@ Search finds services by code or destination and places by name or code. Matchin
 
 Published operating hours describe service availability, not the time a bus passes a particular stop. Public catalog variant IDs remain separate from GTFS and live-feed route IDs.
 
+## Nearby places
+
+`Buscar cerca de mí`, in the place step of board setup and in Buscar, lists the nearest TransMilenio stations and then the SITP stops near the rider, each group nearest first, with the distance to each. It is optional; search by name or code works the same without it.
+
+- **When**: only after the rider taps that action or `Actualizar`. The first tap asks for Android's location permission. The app never asks at launch and never reads location in the background; leaving the app stops a request in progress.
+- **What**: one position per tap, from Android's own location service, GPS included, with a 15 second limit. Approximate location is enough. With approximate permission only, the app uses Android's last position when it is under 10 minutes old, because Android holds back new requests until then. Without a precise position, the search reaches further and distances are marked as approximate.
+- **Where it goes**: nowhere. The position is compared in memory with the packaged catalog's coordinates and then dropped. It is not stored, logged, or sent, including to the arrivals feed and the catalog host. The resulting list stays in memory until the rider returns home. If the rider picks a place, its code is used like any searched place.
+
+The nearest three stations always appear, however far they are, because many places in the city have no station within walking distance. Up to two more appear when they are within 1.5 km. Stops cover 1.5 km, widened by the position's accuracy up to 4.5 km, and the list holds the nearest 40. The rider can narrow the list to TransMilenio, which shows the nearest 20 stations, or to SITP. The choice lasts until they return home. Distances are straight lines, not walking routes.
+
+Positions come from the catalog in use. A downloaded catalog without positions takes them from the packaged one by place ID, so a station or stop added since then has no position and does not appear nearby.
+
 ## Boundaries
 
-The app has no journey planner, map, bus recommendation, departure-time prediction, account requirement, background tracking, arrival notification, or trip-history recording. It does not use personal location. Crowding is shown only when reported by the feed.
+The app has no journey planner, map, bus recommendation, departure-time prediction, account requirement, background tracking, arrival notification, or trip-history recording. It uses personal location only for [nearby places](#nearby-places). Crowding is shown only when reported by the feed.
 
 Read [feed.md](feed.md), [arrivals.md](arrivals.md), and [join.md](join.md) before integrating or testing live endpoints. Access depends on the unofficial host, Colombian egress, configured app ID, and persistent installation UUID. A successful fetch can return no nearby vehicles.
 

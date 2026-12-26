@@ -7,6 +7,13 @@ import co.camilo.transmicrone.ui.common.FloatingScreenHeader
 import co.camilo.transmicrone.ui.common.FloatingActionPanel
 import co.camilo.transmicrone.ui.common.RequestFailureNotice
 import co.camilo.transmicrone.ui.common.LocalScreenEntered
+import co.camilo.transmicrone.ui.common.PlaceGroupTitle
+import co.camilo.transmicrone.ui.common.PlaceKindBadge
+import co.camilo.transmicrone.ui.common.PlaceRow
+import co.camilo.transmicrone.ui.common.nearbySection
+import co.camilo.transmicrone.ui.common.placeKindText
+import co.camilo.transmicrone.ui.NearbyFailure
+import co.camilo.transmicrone.ui.NearbyState
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
@@ -60,6 +67,8 @@ fun CatalogSearchScreen(
     query: String, results: CatalogResults, searching: Boolean, failed: Boolean,
     onQuery: (String) -> Unit, onDetails: (CatalogEntry) -> Unit, onBack: () -> Unit,
     boards: List<Board> = emptyList(),
+    nearby: NearbyState = NearbyState.Idle, onNearby: () -> Unit = {}, onNearbySettings: (NearbyFailure) -> Unit = {},
+    nearbyFilter: PlaceKind? = null, onNearbyFilter: (PlaceKind?) -> Unit = {},
 ) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -107,7 +116,10 @@ fun CatalogSearchScreen(
                             }
                         }
                     }
-                    item { Message(stringResource(R.string.catalog_search_example)) }
+                    nearbySection(nearby, nearbyFilter, onNearbyFilter, { keyboard?.hide(); onNearby() }, onNearbySettings) { item, distance ->
+                        PlaceRow(item.place, { onDetails(CatalogEntry.Location(item.place)) }, code = item.place.queryParadero, distance = distance)
+                    }
+                    if (nearby !is NearbyState.Found) item { Message(stringResource(R.string.catalog_search_example)) }
                 }
                 searching -> item {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -131,9 +143,9 @@ fun CatalogSearchScreen(
                         }
                     }
                     results.places.groupBy { it.kind }.forEach { (kind, places) ->
-                        item { SectionTitle(stringResource(if (kind == PlaceKind.ESTACION) R.string.search_stations else R.string.search_stops)) }
+                        item { PlaceGroupTitle(kind) }
                         items(places, key = { it.placeId }) { place ->
-                            LocationRow(place) { keyboard?.hide(); onDetails(CatalogEntry.Location(place)) }
+                            PlaceRow(place, { keyboard?.hide(); onDetails(CatalogEntry.Location(place)) }, code = place.queryParadero)
                         }
                     }
                 }
@@ -244,10 +256,10 @@ fun CatalogDetailsScreen(
                 if (location != null) item {
                     Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(if (location.kind == PlaceKind.ESTACION) Icons.Default.Tram else Icons.Default.DirectionsBus, null,
-                                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                            PlaceKindBadge(location.kind)
                             Text(location.name, style = MaterialTheme.typography.headlineLarge)
-                            location.disambiguator?.let { Message(it) }
+                            Text(placeKindText(location.kind, location.disambiguator), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Message(stringResource(R.string.setup_place_code, location.queryParadero))
                         }
                     }
@@ -391,22 +403,6 @@ private fun ServiceRow(option: ServicioOption, onClick: () -> Unit) {
                 } else {
                     ServiceDestinationList(option.destino, R.string.destination_prefix, MaterialTheme.typography.titleMedium)
                 }
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun LocationRow(place: Place, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Icon(if (place.kind == PlaceKind.ESTACION) Icons.Default.Tram else Icons.Default.DirectionsBus, null,
-                tint = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(place.name, style = MaterialTheme.typography.titleMedium)
-                Message(listOfNotNull(stringResource(if (place.kind == PlaceKind.ESTACION) R.string.kind_estacion else R.string.kind_paradero),
-                    place.disambiguator, place.queryParadero).joinToString(" · "))
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }

@@ -15,6 +15,8 @@ import co.camilo.transmicrone.data.local.BoardRepository
 import co.camilo.transmicrone.data.local.DataStoreBoardRepository
 import co.camilo.transmicrone.data.local.FileArrivalsCache
 import co.camilo.transmicrone.data.local.InstallationId
+import co.camilo.transmicrone.data.location.LocationSource
+import co.camilo.transmicrone.data.location.PlatformLocationSource
 import co.camilo.transmicrone.domain.Clock
 import co.camilo.transmicrone.domain.SystemClock
 import kotlinx.serialization.json.Json
@@ -50,6 +52,7 @@ class AppContainer(
     }
 
     val boards: BoardRepository = boardRepository ?: DataStoreBoardRepository(context, json)
+    val location: LocationSource = PlatformLocationSource(context.applicationContext)
     val routes = CatalogRouteRepository(catalog)
 
     private val cache: ArrivalsCache = arrivalsCache ?: FileArrivalsCache(
