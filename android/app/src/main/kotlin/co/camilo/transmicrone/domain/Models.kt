@@ -36,6 +36,7 @@ data class Board(
     val displayName: String,
     val disambiguator: String?,
     val servicios: List<SelectedServicio>,
+    val window: BoardWindow? = null,
 )
 
 enum class Occupancy {

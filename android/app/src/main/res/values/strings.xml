@@ -121,7 +121,7 @@
     <string name="settings_reduce_transparency_body">Usa fondos sólidos en lugar de desenfoque. Puede hacer la app más fluida.</string>
     <string name="settings_reduce_transparency_unavailable">Android 11 y anteriores siempre usan fondos sólidos.</string>
     <string name="settings_boards">Orden de los tableros</string>
-    <string name="settings_boards_body">Así aparecen al deslizar en el inicio.</string>
+    <string name="settings_boards_body">Así aparecen al deslizar en el inicio. Si dos horarios se cruzan, se abre el primero.</string>
     <string name="settings_no_boards">Agrega un tablero desde la pantalla de inicio.</string>
     <string name="settings_up">Subir %1$s</string>
     <string name="settings_down">Bajar %1$s</string>
@@ -149,6 +149,13 @@
     <string name="board_selected">Seleccionado</string>
     <string name="board_custom_name">Nombre del tablero (opcional)</string>
     <string name="board_custom_name_hint">Déjalo vacío para usar «%1$s».</string>
+    <string name="board_window">Mostrar a cierta hora</string>
+    <string name="board_window_body">Al abrir la app en ese horario, verás este tablero primero.</string>
+    <string name="board_window_start">Desde</string>
+    <string name="board_window_end">Hasta</string>
+    <string name="board_window_next_day">Del día siguiente</string>
+    <string name="board_window_all_day">Todo el día</string>
+    <string name="board_window_accept">Listo</string>
     <string name="board_header_page">" · %1$d/%2$d"</string>
     <string name="arrivals_failure_previous">Las llegadas que ves son de antes y pueden haber cambiado.</string>
     <string name="request_failure_transport">No hay conexión con el servicio de llegadas. Revisa tu internet e inténtalo de nuevo.</string>
