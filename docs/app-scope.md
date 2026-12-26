@@ -30,13 +30,15 @@ Published operating hours describe service availability, not the time a bus pass
 
 ## Nearby places
 
-`Buscar cerca de mí`, in the place step of board setup and in Buscar, lists stations and stops near the rider, nearest first, with the distance to each. It is optional; search by name or code works the same without it.
+`Buscar cerca de mí`, in the place step of board setup and in Buscar, lists the nearest TransMilenio stations and then the SITP stops near the rider, each group nearest first, with the distance to each. It is optional; search by name or code works the same without it.
 
 - **When**: only after the rider taps that action or `Actualizar`. The first tap asks for Android's location permission. The app never asks at launch and never reads location in the background; leaving the app stops a request in progress.
 - **What**: one position per tap, from Android's own location service, GPS included, with a 15 second limit. Approximate location is enough. With approximate permission only, the app uses Android's last position when it is under 10 minutes old, because Android holds back new requests until then. Without a precise position, the search reaches further and distances are marked as approximate.
 - **Where it goes**: nowhere. The position is compared in memory with the packaged catalog's coordinates and then dropped. It is not stored, logged, or sent, including to the arrivals feed and the catalog host. The resulting list stays in memory until the rider returns home. If the rider picks a place, its code is used like any searched place.
 
-The list covers places within 1.5 km, widened by the position's accuracy up to 4.5 km. It holds the nearest 40 places plus any farther stations in range. Distances are straight lines, not walking routes.
+The nearest three stations always appear, however far they are, because many places in the city have no station within walking distance. Up to two more appear when they are within 1.5 km. Stops cover 1.5 km, widened by the position's accuracy up to 4.5 km, and the list holds the nearest 40. The rider can narrow the list to TransMilenio, which shows the nearest 20 stations, or to SITP. The choice lasts until they return home. Distances are straight lines, not walking routes.
+
+Positions come from the catalog in use. A downloaded catalog without positions takes them from the packaged one by place ID, so a station or stop added since then has no position and does not appear nearby.
 
 ## Boundaries
 

@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
             val settings by settingsStore.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
             val state by vm.state.collectAsStateWithLifecycle()
             val nearby by nearbyVm.state.collectAsStateWithLifecycle()
+            val nearbyFilter by nearbyVm.filter.collectAsStateWithLifecycle()
             // Home ends the setup or search that asked, so its nearby places go with it.
             LaunchedEffect(state.screen) { if (state.screen == Screen.HOME) nearbyVm.clear() }
             val scope = rememberCoroutineScope()
@@ -163,6 +164,7 @@ class MainActivity : ComponentActivity() {
                             onDelete = { state.editingBoardId?.let(vm::deleteBoard) },
                             onChangePlace = vm::changeSetupPlace,
                             nearby = nearby, onNearby = ::findNearby, onNearbySettings = ::openNearbySettings,
+                            nearbyFilter = nearbyFilter, onNearbyFilter = nearbyVm::setFilter,
                             onPickNearby = { vm.pickPlace(it, nearby = true) },
                             snackbarHostState = snackbarHostState,
                         )
@@ -192,6 +194,7 @@ class MainActivity : ComponentActivity() {
                             onQuery = vm::searchCatalog, onDetails = vm::openDetails, onBack = vm::backSetup,
                             boards = state.boards.map { it.board },
                             nearby = nearby, onNearby = ::findNearby, onNearbySettings = ::openNearbySettings,
+                            nearbyFilter = nearbyFilter, onNearbyFilter = nearbyVm::setFilter,
                         )
                         Screen.DETAILS -> state.details.lastOrNull()?.let { entry ->
                             CatalogDetailsScreen(entry, onBack = vm::backSetup,

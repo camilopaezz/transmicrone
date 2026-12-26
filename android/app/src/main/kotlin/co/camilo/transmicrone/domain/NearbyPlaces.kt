@@ -12,9 +12,31 @@ data class Coordinates(val latitude: Double, val longitude: Double)
 
 data class NearbyPlace(val place: Place, val meters: Double)
 
-/** How far to look around an exact position: about a 20 minute walk. */
+/** Stations and stops near one position, each nearest first. */
+data class NearbyPlaces(val stations: List<NearbyPlace> = emptyList(), val stops: List<NearbyPlace> = emptyList()) {
+    /**
+     * What a list filtered to [kind] shows, or both systems when null. Without a filter only the
+     * leading stations are kept, so the stops stay within reach.
+     */
+    fun shown(kind: PlaceKind?): NearbyPlaces = when (kind) {
+        null -> copy(stations = stations.filterIndexed { index, station ->
+            index < LEADING_STATIONS || index < LEADING_STATIONS_IN_RANGE && station.meters <= NEARBY_RADIUS_METERS
+        })
+        PlaceKind.ESTACION -> copy(stops = emptyList())
+        PlaceKind.PARADERO -> copy(stations = emptyList())
+    }
+}
+
+/** How far to look for stops around an exact position: about a 20 minute walk. */
 const val NEARBY_RADIUS_METERS = 1_500.0
-const val NEARBY_LIMIT = 40
+const val NEARBY_STOP_LIMIT = 40
+
+/** Stations are far apart, so the nearest ones are kept at any distance. */
+const val NEARBY_STATION_LIMIT = 20
+
+/** Stations listed above the stops: always this many, and up to the second number when they are in walking range. */
+private const val LEADING_STATIONS = 3
+private const val LEADING_STATIONS_IN_RANGE = 5
 
 /** Above this accuracy radius the rider sees that distances are approximate. */
 const val APPROXIMATE_ACCURACY_METERS = 200.0
@@ -31,22 +53,20 @@ fun Coordinates.metersTo(other: Coordinates): Double {
     return 2 * 6_371_000.0 * asin(sqrt(h.coerceAtMost(1.0)))
 }
 
-/**
- * Places within [radiusMeters], nearest first. Dense stops cannot push a station out:
- * past [limit] places, only stations are kept.
- */
+/** The nearest stations at any distance, and the nearest stops within [radiusMeters]. */
 fun nearbyPlaces(
     places: Collection<Place>,
     origin: Coordinates,
     radiusMeters: Double,
-    limit: Int = NEARBY_LIMIT,
     coordinatesOf: (Place) -> Coordinates? = Place::coordinates,
-): List<NearbyPlace> = places
-    .mapNotNull { place -> coordinatesOf(place)?.let { NearbyPlace(place, origin.metersTo(it)) } }
-    .filter { it.meters <= radiusMeters }
-    .sortedWith(compareBy<NearbyPlace> { it.meters }.thenBy { it.place.kind.ordinal }
-        .thenBy { it.place.name }.thenBy { it.place.placeId })
-    .filterIndexed { index, nearby -> index < limit || nearby.place.kind == PlaceKind.ESTACION }
+): NearbyPlaces {
+    val (stations, stops) = places
+        .mapNotNull { place -> coordinatesOf(place)?.let { NearbyPlace(place, origin.metersTo(it)) } }
+        .filter { it.place.kind == PlaceKind.ESTACION || it.meters <= radiusMeters }
+        .sortedWith(compareBy<NearbyPlace> { it.meters }.thenBy { it.place.name }.thenBy { it.place.placeId })
+        .partition { it.place.kind == PlaceKind.ESTACION }
+    return NearbyPlaces(stations.take(NEARBY_STATION_LIMIT), stops.take(NEARBY_STOP_LIMIT))
+}
 
 /** `350 m` or `1,2 km`. Approximate distances round to 100 m so they do not look exact. */
 fun distanceText(meters: Double, approximate: Boolean = false): String {

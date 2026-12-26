@@ -8,7 +8,8 @@ import co.camilo.transmicrone.data.location.LocationResult
 import co.camilo.transmicrone.data.location.LocationSource
 import co.camilo.transmicrone.di.AppContainer
 import co.camilo.transmicrone.domain.APPROXIMATE_ACCURACY_METERS
-import co.camilo.transmicrone.domain.NearbyPlace
+import co.camilo.transmicrone.domain.NearbyPlaces
+import co.camilo.transmicrone.domain.PlaceKind
 import co.camilo.transmicrone.domain.nearbyRadius
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -34,7 +35,7 @@ enum class NearbyFailure {
 sealed interface NearbyState {
     data object Idle : NearbyState
     data object Locating : NearbyState
-    data class Found(val places: List<NearbyPlace>, val approximate: Boolean) : NearbyState
+    data class Found(val places: NearbyPlaces, val approximate: Boolean) : NearbyState
     data class Failed(val reason: NearbyFailure) : NearbyState
 }
 
@@ -49,6 +50,9 @@ class NearbyViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow<NearbyState>(NearbyState.Idle)
     val state: StateFlow<NearbyState> = _state
+    /** The system the rider narrowed the results to, or null for both. */
+    private val _filter = MutableStateFlow<PlaceKind?>(null)
+    val filter: StateFlow<PlaceKind?> = _filter
     private var job: Job? = null
 
     /** Call only after a tap, with location permission granted. */
@@ -70,11 +74,17 @@ class NearbyViewModel(
 
     /** Leaving the app ends a request in progress, so location is only used in the foreground. */
     fun cancelRequest() {
-        if (job?.isActive != true) return
-        clear()
+        if (job?.isActive == true) reset()
     }
 
+    fun setFilter(kind: PlaceKind?) { _filter.value = kind }
+
     fun clear() {
+        reset()
+        _filter.value = null
+    }
+
+    private fun reset() {
         job?.cancel()
         job = null
         _state.value = NearbyState.Idle
@@ -94,7 +104,7 @@ class NearbyViewModel(
         } catch (_: Exception) {
             return NearbyState.Failed(NearbyFailure.CATALOG_UNAVAILABLE)
         }
-        return if (places.isEmpty()) NearbyState.Failed(NearbyFailure.NOTHING_NEARBY)
+        return if (places.stations.isEmpty() && places.stops.isEmpty()) NearbyState.Failed(NearbyFailure.NOTHING_NEARBY)
         else NearbyState.Found(places, approximate = fix.accuracyMeters > APPROXIMATE_ACCURACY_METERS)
     }
 

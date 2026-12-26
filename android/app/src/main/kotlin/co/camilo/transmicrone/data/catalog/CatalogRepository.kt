@@ -1,7 +1,7 @@
 package co.camilo.transmicrone.data.catalog
 
 import co.camilo.transmicrone.domain.Coordinates
-import co.camilo.transmicrone.domain.NearbyPlace
+import co.camilo.transmicrone.domain.NearbyPlaces
 import co.camilo.transmicrone.domain.Place
 import co.camilo.transmicrone.domain.PlaceKind
 import co.camilo.transmicrone.domain.ServicioOption
@@ -30,8 +30,8 @@ interface CatalogRepository {
     suspend fun service(painted: String, destino: String): CatalogEntry.Service?
     fun place(placeId: String): Place?
 
-    /** Places within [radiusMeters] of [origin], nearest first. Matching happens in memory. */
-    suspend fun nearby(origin: Coordinates, radiusMeters: Double): List<NearbyPlace> = emptyList()
+    /** The stations nearest to [origin] and the stops within [radiusMeters]. Matching happens in memory. */
+    suspend fun nearby(origin: Coordinates, radiusMeters: Double): NearbyPlaces = NearbyPlaces()
     suspend fun generatedAt(): String?
     suspend fun routes(option: ServicioOption): List<ServiceRoute> = emptyList()
 
@@ -156,13 +156,13 @@ class JsonCatalogRepository internal constructor(
         return byId[placeId]
     }
 
-    override suspend fun nearby(origin: Coordinates, radiusMeters: Double): List<NearbyPlace> =
+    override suspend fun nearby(origin: Coordinates, radiusMeters: Double): NearbyPlaces =
         nearby(origin, radiusMeters) { emptyMap() }
 
     /** [fallback] supplies positions by place ID, and is read only if this catalog lacks some. */
     internal fun nearby(
         origin: Coordinates, radiusMeters: Double, fallback: () -> Map<String, Coordinates>,
-    ): List<NearbyPlace> {
+    ): NearbyPlaces {
         catalog()
         val places = byId.values
         val missing = if (places.any { it.coordinates == null }) fallback() else emptyMap()

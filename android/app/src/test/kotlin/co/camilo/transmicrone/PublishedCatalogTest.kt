@@ -150,7 +150,7 @@ class PublishedCatalogTest {
             val origin = Coordinates(4.60, -74.08)
 
             cache.writeBytes(gzip(catalog(publishedDate, "Published")))
-            val old = open().nearby(origin, 500.0).single()
+            val old = open().nearby(origin, 500.0).stops.single()
             assertEquals("Published", old.place.name)
             assertEquals(0.0, old.meters, 0.1)
 
@@ -159,8 +159,24 @@ class PublishedCatalogTest {
             val current = open()
             current.place("paradero:123")
             bundledReads = 0
-            assertEquals(111.0, current.nearby(origin, 500.0).single().meters, 1.0)
+            assertEquals(111.0, current.nearby(origin, 500.0).stops.single().meters, 1.0)
             assertEquals(0, bundledReads)
+        }
+    }
+
+    @Test fun stationsGetPackagedPositionsWhenTheDownloadHasNone() = runBlocking {
+        MockWebServer().use { server ->
+            fun stations(date: String, name: String, position: String) = catalog(date, name)
+                .replace("\"place_id\":\"paradero:123\",\"kind\":\"paradero\"", "\"place_id\":\"estacion:TM0101\",\"kind\":\"estacion\"$position")
+            cache.writeBytes(gzip(stations(publishedDate, "Published", "")))
+            val repository = PublishedCatalogRepository(
+                openBundled = { stations(bundledDate, "Bundled", ",\"lat\":4.65,\"lon\":-74.08").byteInputStream() },
+                cache = cache, catalogUrl = server.url("/catalog/"), now = { start },
+            )
+            // About 5.6 km away, far outside the radius for stops.
+            val station = repository.nearby(Coordinates(4.60, -74.08), 1_500.0).stations.single()
+            assertEquals("Published", station.place.name)
+            assertEquals(5_560.0, station.meters, 5.0)
         }
     }
 

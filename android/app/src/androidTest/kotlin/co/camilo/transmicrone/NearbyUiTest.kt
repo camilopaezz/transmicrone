@@ -1,7 +1,15 @@
 package co.camilo.transmicrone
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
@@ -10,7 +18,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
 import co.camilo.transmicrone.domain.*
 import co.camilo.transmicrone.ui.NearbyFailure
 import co.camilo.transmicrone.ui.NearbyState
@@ -26,7 +36,7 @@ class NearbyUiTest {
 
     private val station = Place("estacion:TM0101", PlaceKind.ESTACION, "León XIII", "leon xiii", "Soacha", "TM0101", emptyList())
     private val stop = Place("paradero:123A00", PlaceKind.PARADERO, "Parque Nacional", "parque nacional", "KR 7 - CL 39", "123A00", emptyList())
-    private val found = NearbyState.Found(listOf(NearbyPlace(stop, 83.0), NearbyPlace(station, 1_240.0)), approximate = false)
+    private val found = NearbyState.Found(NearbyPlaces(listOf(NearbyPlace(station, 1_240.0)), listOf(NearbyPlace(stop, 83.0))), approximate = false)
 
     @Test fun setupShowsDistancesPicksAPlaceAndLetsSearchWin() {
         val nearby = mutableStateOf<NearbyState>(NearbyState.Idle)
@@ -42,7 +52,7 @@ class NearbyUiTest {
         compose.runOnIdle { assertEquals(1, asked); nearby.value = NearbyState.Locating }
         compose.onNodeWithText("Buscando tu ubicación…").assertIsNotEnabled()
         compose.runOnIdle { nearby.value = found }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("a 1,2 km"))
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("a 80 m"))
         compose.onNodeWithText("a 80 m").performClick()
         compose.runOnIdle { assertEquals(listOf(stop), picked); query.value = "leon" }
         compose.onAllNodesWithText("a 80 m").assertCountEquals(0)
@@ -78,5 +88,74 @@ class NearbyUiTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("a unos 1,2 km"))
         compose.onNodeWithText("a unos 1,2 km").performClick()
         compose.runOnIdle { assertEquals(listOf(CatalogEntry.Location(station)), opened) }
+    }
+
+    /** Forty stops in walking range and no station closer than 2 km. */
+    private val dense = NearbyState.Found(NearbyPlaces(
+        List(8) { NearbyPlace(station.copy(placeId = "estacion:$it", name = "Troncal $it"), 2_100.0 + 400 * it) },
+        List(40) { NearbyPlace(stop.copy(placeId = "paradero:$it", name = "Parada $it"), 20.0 * (it + 1)) },
+    ), approximate = false)
+
+    @Test fun stationsStayAboveManyStopsAndTheFilterListsMore() {
+        val filter = mutableStateOf<PlaceKind?>(null)
+        compose.setContent { TransmicroneTheme {
+            CatalogSearchScreen("", CatalogResults(), false, false, {}, {}, {},
+                nearby = dense, nearbyFilter = filter.value, onNearbyFilter = { filter.value = it })
+        } }
+        val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        compose.onNodeWithText("Todos").assert(radio).assertIsSelected()
+        compose.onNodeWithText("Estaciones de TransMilenio").assertIsDisplayed()
+        // The first station needs no scrolling, and its real distance shows.
+        compose.onNodeWithText("Troncal 0").assertIsDisplayed()
+        compose.onNodeWithText("a 2,1 km").assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Parada 0"))
+        compose.onAllNodesWithText("Troncal 3").assertCountEquals(0)
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Todos"))
+        compose.onNodeWithText("TransMilenio").performClick().assertIsSelected()
+        compose.onNodeWithText("Todos").assertIsNotSelected()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Troncal 7"))
+        compose.onAllNodesWithText("Paraderos del SITP").assertCountEquals(0)
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("SITP"))
+        compose.onNodeWithText("SITP").performClick().assertIsSelected()
+        compose.onNodeWithText("Parada 0").assertIsDisplayed()
+        compose.onAllNodesWithText("Estaciones de TransMilenio").assertCountEquals(0)
+    }
+
+    @Test fun noStopsNearbyStillShowsStationsAndSaysSo() {
+        val message = "No hay paraderos cerca de ti. Puedes buscar por nombre o código."
+        val filter = mutableStateOf<PlaceKind?>(null)
+        compose.setContent { TransmicroneTheme {
+            SetupScreen("", emptyList(), null, emptySet(), true, false,
+                onQuery = {}, onPick = {}, onToggle = {}, onSave = {}, onBack = {},
+                nearby = dense.copy(places = dense.places.copy(stops = emptyList())),
+                nearbyFilter = filter.value, onNearbyFilter = { filter.value = it })
+        } }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Troncal 0"))
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(message))
+        compose.runOnIdle { filter.value = PlaceKind.ESTACION }
+        compose.onAllNodesWithText(message).assertCountEquals(0)
+    }
+
+    @Test fun rowsNameTheirSystemInNearbyAndInSearchAtDoubleFontScale() {
+        val query = mutableStateOf("")
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) { TransmicroneTheme {
+                CatalogSearchScreen(query.value, CatalogResults(places = listOf(station, stop)), false, false, {}, {}, {}, nearby = found)
+            } }
+        }
+        val list = compose.onNode(hasScrollAction())
+        fun rowsNameTheirSystem() {
+            list.performScrollToNode(hasText("León XIII") and hasText("Estación TransMilenio · Soacha · TM0101"))
+            list.performScrollToNode(hasText("Parque Nacional") and hasText("Paradero SITP · KR 7 - CL 39 · 123A00"))
+        }
+        listOf("Todos", "TransMilenio", "SITP").forEach {
+            compose.onNodeWithText(it).performScrollTo().assertIsDisplayed()
+        }
+        rowsNameTheirSystem()
+        compose.runOnIdle { query.value = "le" }
+        rowsNameTheirSystem()
     }
 }

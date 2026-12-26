@@ -46,7 +46,7 @@ class NearbyViewModelTest {
     private fun place(name: String, latitude: Double) =
         Place(name, PlaceKind.PARADERO, name, name, null, name, emptyList(), Coordinates(latitude, -74.0800))
 
-    private class Catalog(private val find: (Coordinates, Double) -> List<NearbyPlace>) : CatalogRepository {
+    private class Catalog(private val find: (Coordinates, Double) -> NearbyPlaces) : CatalogRepository {
         override suspend fun search(query: String, limit: Int) = emptyList<Place>()
         override suspend fun explore(query: String, limit: Int) = CatalogResults()
         override suspend fun service(painted: String, destino: String): CatalogEntry.Service? = null
@@ -90,7 +90,7 @@ class NearbyViewModelTest {
         advanceTimeBy(60_000)
         assertEquals(1, requests)
         val found = vm.state.value as NearbyState.Found
-        assertEquals(listOf(near, farther), found.places.map { it.place })
+        assertEquals(listOf(near, farther), found.places.stops.map { it.place })
         assertEquals(false, found.approximate)
 
         vm.locate()
@@ -104,7 +104,7 @@ class NearbyViewModelTest {
         vm.locate()
         runCurrent()
         val found = vm.state.value as NearbyState.Found
-        assertEquals(listOf(farther, near), found.places.map { it.place })
+        assertEquals(listOf(farther, near), found.places.stops.map { it.place })
         assertTrue(found.approximate)
     }
 
@@ -161,6 +161,39 @@ class NearbyViewModelTest {
         vm.locate()
         runCurrent()
         assertTrue(vm.state.value is NearbyState.Found)
+    }
+
+    @Test fun farStationsAreFoundWhereNoStopIsNear() = nearbyTest {
+        val station = place("estación", 4.6300).copy(kind = PlaceKind.ESTACION)
+        val vm = viewModel(Catalog { origin, radius -> nearbyPlaces(listOf(near, station), origin, radius) }) {
+            LocationResult.Fix(Coordinates(4.7000, -74.0800), 15.0)
+        }
+        vm.locate()
+        runCurrent()
+        val found = vm.state.value as NearbyState.Found
+        assertEquals(listOf(station), found.places.stations.map { it.place })
+        assertTrue(found.places.stops.isEmpty())
+    }
+
+    @Test fun filterSurvivesNewRequestsAndInterruptionsUntilTheRiderLeaves() = nearbyTest {
+        var wait = false
+        val vm = viewModel {
+            if (wait) awaitCancellation()
+            LocationResult.Fix(here, 15.0)
+        }
+        vm.locate()
+        runCurrent()
+        vm.setFilter(PlaceKind.ESTACION)
+        vm.locate()
+        runCurrent()
+        assertEquals(PlaceKind.ESTACION, vm.filter.value)
+        wait = true
+        vm.locate()
+        runCurrent()
+        vm.cancelRequest()
+        assertEquals(PlaceKind.ESTACION, vm.filter.value)
+        vm.clear()
+        assertEquals(null, vm.filter.value)
     }
 
     @Test fun nothingNearbyIsReported() = nearbyTest {

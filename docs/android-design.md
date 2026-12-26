@@ -43,9 +43,23 @@ Returning from place or service details restores the search results at the same 
 
 The place step of setup and the empty Buscar screen offer `Buscar cerca de mí`, a full-width 56 dp tonal button in the content list, with a line saying the location is used once and stays on the phone. Buscar lists it after the saved services and places. Both screens share `ui/common/NearbySection.kt`. What is read, when, and where it stays is in [app-scope.md](app-scope.md#nearby-places).
 
-Tapping it hides the keyboard, asks for permission if needed, and shows progress inside the disabled button. Results replace the button with a `Cerca de ti` heading, an `Actualizar` action, and the same place rows as search, in one list sorted by distance across stations and stops. Each row adds its distance in label-large primary text: `a 350 m`, `a 1,2 km`, or `a unos 1,2 km` with approximate location, which also shows a note under the heading.
+Tapping it hides the keyboard, asks for permission if needed, and shows progress inside the disabled button. Results replace the button with a `Cerca de ti` heading, an `Actualizar` action, a filter, and the same [place rows](#place-rows) as search. `Estaciones de TransMilenio` comes first with the three to five nearest stations, then `Paraderos del SITP`; [app-scope.md](app-scope.md#nearby-places) has the exact rule. Without stops in range, the stations stay and a line under the stops heading says so. Each row adds its distance in label-large neutral text: `a 350 m`, `a 1,2 km`, or `a unos 1,2 km` with approximate location, which also shows a note under the heading.
 
-Failures keep the button, which retries, above a `surfaceContainerLow` notice with 24 dp padding. There are separate messages for permission denied, permission blocked (`Abrir ajustes`), location turned off (`Activar ubicación`), no position within 15 seconds, nothing nearby, and an unreadable catalog. Each message points back to search where that helps. The section shows only while the search field is empty, so typing always shows search results; clearing the field brings it back. Going back from a place picked nearby returns to the nearby list without raising the keyboard. Returning home clears it.
+The filter is a wrapping row of pill chips, `Todos`, `TransMilenio`, and `SITP`, with radio-button semantics. The selected chip shows a check, and the others keep their system's icon. `TransMilenio` lists more stations. The choice survives rotation, `Actualizar`, and going back from a place, and returning home clears it. Text search has no filter: its results already come in one group per system, and Buscar also lists services there.
+
+Failures keep the button, which retries, above a `surfaceContainerLow` notice with 24 dp padding. There are separate messages for permission denied, permission blocked (`Abrir ajustes`), location turned off (`Activar ubicación`), no position within 15 seconds, no places with a position, and an unreadable catalog. Each message points back to search where that helps. The section shows only while the search field is empty, so typing always shows search results; clearing the field brings it back. Going back from a place picked nearby returns to the nearby list without raising the keyboard. Returning home clears it.
+
+## Place rows
+
+Every list of stations and stops uses `PlaceRow` from `ui/common/PlaceRow.kt`: nearby results and text search, in setup and Buscar. Each system has its own mark, told apart by shape, icon, and words as well as color:
+
+| | TransMilenio station | SITP stop |
+| --- | --- | --- |
+| Badge | solid rounded square (`extraSmall`), `primary` | tonal circle, `tertiaryContainer` |
+| Icon | articulated bus from the side (`ic_articulated_bus`, drawn for this app) | bus from the front |
+| Label | `Estación TransMilenio`, `primary` | `Paradero SITP`, `tertiary` |
+
+The badge is 40 dp with a 24 dp icon. The label is Medium weight and starts the details line, followed by the address and code. The badge is decorative, and TalkBack reads the label. Colors are theme roles, so they follow wallpaper colors and never take a route's color; service chips remain pills with a code. Place details show the same badge and label, and setup's chosen-place card shows the label. No official logos are used.
 
 ## Setup, editing, and deletion
 

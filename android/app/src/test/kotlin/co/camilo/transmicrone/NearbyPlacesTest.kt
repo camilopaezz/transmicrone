@@ -1,9 +1,13 @@
 package co.camilo.transmicrone
 
+import co.camilo.transmicrone.data.catalog.JsonCatalogRepository
 import co.camilo.transmicrone.domain.*
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import kotlin.math.roundToInt
 
 class NearbyPlacesTest {
@@ -20,31 +24,72 @@ class NearbyPlacesTest {
         assertEquals(0.0, origin.metersTo(origin), 0.0)
     }
 
-    @Test fun placesSortByDistanceAcrossKindsAndIgnoreDirection() {
+    private fun station(name: String, north: Double?) = place(name, north, PlaceKind.ESTACION)
+    private fun List<NearbyPlace>.names() = map { it.place.name }
+
+    @Test fun eachSystemSortsByDistanceAndIgnoresDirection() {
         val found = nearbyPlaces(listOf(
-            place("lejos", .009), place("estación", -.004, PlaceKind.ESTACION), place("cerca", .001), place("medio", -.002),
+            place("lejos", .009), station("estación", -.004), place("cerca", .001), station("otra", .002), place("medio", -.002),
         ), origin, 1_500.0)
-        assertEquals(listOf("cerca", "medio", "estación", "lejos"), found.map { it.place.name })
-        assertEquals(listOf(111, 222, 445, 1_001), found.map { it.meters.roundToInt() })
+        assertEquals(listOf("otra", "estación"), found.stations.names())
+        assertEquals(listOf("cerca", "medio", "lejos"), found.stops.names())
+        assertEquals(listOf(111, 222, 1_001), found.stops.map { it.meters.roundToInt() })
     }
 
-    @Test fun equalDistancesPutStationsFirstAndKeepAStableOrder() {
-        val found = nearbyPlaces(listOf(
-            place("b", .001), place("a", .001), place("z", .001, PlaceKind.ESTACION),
-        ), origin, 1_500.0)
-        assertEquals(listOf("z", "a", "b"), found.map { it.place.name })
+    @Test fun equalDistancesKeepAStableOrder() {
+        val found = nearbyPlaces(listOf(place("b", .001), place("a", .001)), origin, 1_500.0)
+        assertEquals(listOf("a", "b"), found.stops.names())
     }
 
-    @Test fun placesOutsideTheRadiusOrWithoutAPositionAreLeftOut() {
-        val places = listOf(place("dentro", .001), place("fuera", .02), place("sin posición", null))
-        assertEquals(listOf("dentro"), nearbyPlaces(places, origin, 1_500.0).map { it.place.name })
-        assertTrue(nearbyPlaces(places, Coordinates(6.25, -75.56), 1_500.0).isEmpty())
+    @Test fun stopsOutsideTheRadiusOrPlacesWithoutAPositionAreLeftOut() {
+        val places = listOf(place("dentro", .001), place("fuera", .02), place("sin posición", null), station("sin posición", null))
+        val found = nearbyPlaces(places, origin, 1_500.0)
+        assertEquals(listOf("dentro"), found.stops.names())
+        assertTrue(found.stations.isEmpty())
     }
 
-    @Test fun manyCloseStopsDoNotPushOutAStation() {
-        val stops = List(10) { place("p$it", .0001 * it) }
-        val found = nearbyPlaces(stops + place("estación", .01, PlaceKind.ESTACION), origin, 1_500.0, limit = 3)
-        assertEquals(listOf("p0", "p1", "p2", "estación"), found.map { it.place.name })
+    @Test fun nearestStationsAppearEvenWhenNoneIsWithinTheRadius() {
+        // The closest is about 2.2 km away.
+        val far = List(6) { station("e$it", .02 + .01 * it) }
+        val found = nearbyPlaces(far.reversed() + place("parada", .001), origin, 1_500.0)
+        assertEquals(listOf("e0", "e1", "e2"), found.shown(null).stations.names())
+        assertEquals(2_224.0, found.shown(null).stations.first().meters, 1.0)
+        assertEquals(listOf("parada"), found.shown(null).stops.names())
+        assertEquals(6, found.shown(PlaceKind.ESTACION).stations.size)
+    }
+
+    @Test fun manyCloseStopsNeitherHideStationsNorAreHiddenByThem() {
+        val stops = List(120) { place("p%03d".format(it), .0001 * it) }
+        val stations = List(30) { station("e%02d".format(it), .0101 + .0002 * it) }
+        val found = nearbyPlaces(stops + stations, origin, 1_500.0)
+        assertEquals(listOf("e00", "e01", "e02", "e03", "e04"), found.shown(null).stations.names())
+        assertEquals(stops.take(NEARBY_STOP_LIMIT).map { it.name }, found.shown(null).stops.names())
+        assertEquals(NEARBY_STATION_LIMIT, found.shown(PlaceKind.ESTACION).stations.size)
+    }
+
+    @Test fun filteringToOneSystemLeavesTheOtherOut() {
+        val found = nearbyPlaces(listOf(place("parada", .001), station("estación", .002)), origin, 1_500.0)
+        assertEquals(NearbyPlaces(stations = found.stations), found.shown(PlaceKind.ESTACION))
+        assertEquals(NearbyPlaces(stops = found.stops), found.shown(PlaceKind.PARADERO))
+    }
+
+    @Test fun everyStopInThePackagedCatalogHasStationsListedFirst() {
+        val catalog = JsonCatalogRepository(Json { ignoreUnknownKeys = true }, gzip = true) {
+            File("src/main/assets/catalog.json.gz").inputStream()
+        }
+        val places = runBlocking { catalog.nearby(Coordinates(4.65, -74.1), 100_000.0) }
+        assertEquals(NEARBY_STATION_LIMIT, places.stations.size)
+        // Origins across the city, among them many with no station in walking range.
+        val origins = runBlocking { catalog.search("calle", 400) }.filter { it.kind == PlaceKind.PARADERO }.mapNotNull { it.coordinates }
+        assertTrue(origins.size > 100)
+        var withoutStationInRange = 0
+        origins.forEach { from ->
+            val shown = runBlocking { catalog.nearby(from, NEARBY_RADIUS_METERS) }.shown(null)
+            assertTrue(shown.stations.size in 3..5)
+            assertTrue(shown.stops.isNotEmpty())
+            if (shown.stations.first().meters > NEARBY_RADIUS_METERS) withoutStationInRange++
+        }
+        assertTrue(withoutStationInRange > 0)
     }
 
     @Test fun approximateLocationWidensTheSearchWithinALimit() {

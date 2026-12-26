@@ -96,6 +96,12 @@
     <string name="nearby_approximate">Tu ubicación es aproximada. Las distancias pueden variar.</string>
     <string name="nearby_distance">a %1$s</string>
     <string name="nearby_distance_approximate">a unos %1$s</string>
+    <string name="nearby_filter_all">Todos</string>
+    <string name="system_transmilenio">TransMilenio</string>
+    <string name="system_sitp">SITP</string>
+    <string name="place_station">Estación TransMilenio</string>
+    <string name="place_stop">Paradero SITP</string>
+    <string name="nearby_no_stops">No hay paraderos cerca de ti. Puedes buscar por nombre o código.</string>
     <string name="nearby_permission_denied">Sin permiso de ubicación no podemos mostrar lugares cercanos. Puedes buscar por nombre o código.</string>
     <string name="nearby_permission_blocked">TransMinuto no tiene permiso para usar tu ubicación. Puedes darlo en los ajustes de la app o buscar por nombre o código.</string>
     <string name="nearby_location_off">La ubicación del teléfono está desactivada. Actívala o busca por nombre o código.</string>
@@ -114,8 +120,8 @@
     <string name="bus_label">Bus %1$s</string>
     <string name="retry_refresh">Reintentar</string>
     <string name="freshness_updating_cached">Actualizando… Datos de %1$s</string>
-    <string name="search_stations">Estaciones</string>
-    <string name="search_stops">Paraderos</string>
+    <string name="search_stations">Estaciones de TransMilenio</string>
+    <string name="search_stops">Paraderos del SITP</string>
     <string name="route_variant_destination">Hacia %1$s · Recorrido %2$d</string>
     <string name="route_direction">Hacia %1$s</string>
     <string name="route_variant_number">Recorrido %1$d</string>

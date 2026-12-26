@@ -19,6 +19,10 @@ class ThemeContrastTest {
                 "error on surface" to (colors.error to colors.surface),
                 "onPrimaryContainer" to (colors.onPrimaryContainer to colors.primaryContainer),
                 "onSecondaryContainer" to (colors.onSecondaryContainer to colors.secondaryContainer),
+                "TransMilenio badge" to (colors.onPrimary to colors.primary),
+                "TransMilenio label" to (colors.primary to colors.surfaceContainerLow),
+                "SITP badge" to (colors.onTertiaryContainer to colors.tertiaryContainer),
+                "SITP label" to (colors.tertiary to colors.surfaceContainerLow),
                 "arrival text" to (colors.onSurface to colors.surfaceContainerHigh),
                 "arrival detail" to (colors.onSurfaceVariant to colors.surfaceContainerHigh),
             )
