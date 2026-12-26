@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import co.camilo.transmicrone.R
 import co.camilo.transmicrone.domain.Place
 import co.camilo.transmicrone.domain.PlaceKind
+import co.camilo.transmicrone.ui.theme.systemColors
 
 /** An articulated bus seen from the side for TransMilenio, a bus seen from the front for SITP. */
 @Composable
@@ -35,12 +36,12 @@ internal fun placeKindIcon(kind: PlaceKind): ImageVector =
 @Composable
 internal fun PlaceKindBadge(kind: PlaceKind, modifier: Modifier = Modifier) {
     val station = kind == PlaceKind.ESTACION
-    val colors = MaterialTheme.colorScheme
+    val colors = systemColors(kind)
     Surface(
         modifier.size(40.dp),
         shape = if (station) MaterialTheme.shapes.extraSmall else CircleShape,
-        color = if (station) colors.primary else colors.tertiaryContainer,
-        contentColor = if (station) colors.onPrimary else colors.onTertiaryContainer,
+        color = colors.badge,
+        contentColor = colors.onBadge,
     ) {
         Box(contentAlignment = Alignment.Center) { Icon(placeKindIcon(kind), null, Modifier.size(24.dp)) }
     }
@@ -49,8 +50,7 @@ internal fun PlaceKindBadge(kind: PlaceKind, modifier: Modifier = Modifier) {
 /** `Estación TransMilenio · Soacha`, with the system in its own color and weight. */
 @Composable
 internal fun placeKindText(kind: PlaceKind, vararg details: String?) = buildAnnotatedString {
-    val color = if (kind == PlaceKind.ESTACION) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
-    withStyle(SpanStyle(color = color, fontWeight = FontWeight.Medium)) {
+    withStyle(SpanStyle(color = systemColors(kind).label, fontWeight = FontWeight.Medium)) {
         append(stringResource(if (kind == PlaceKind.ESTACION) R.string.place_station else R.string.place_stop))
     }
     details.forEach { if (!it.isNullOrBlank()) append(" · $it") }

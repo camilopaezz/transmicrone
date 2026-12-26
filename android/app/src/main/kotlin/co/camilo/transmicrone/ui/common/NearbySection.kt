@@ -27,6 +27,7 @@ import co.camilo.transmicrone.domain.PlaceKind
 import co.camilo.transmicrone.domain.distanceText
 import co.camilo.transmicrone.ui.NearbyFailure
 import co.camilo.transmicrone.ui.NearbyState
+import co.camilo.transmicrone.ui.theme.systemColors
 
 /**
  * The nearby action, its outcome, and one [row] per place with its distance label. Stations come
@@ -83,7 +84,7 @@ private fun NearbyFilter(selected: PlaceKind?, onSelect: (PlaceKind?) -> Unit) {
                     when {
                         kind == selected -> Icon(Icons.Default.Check, null, size)
                         kind == null -> Icon(Icons.AutoMirrored.Filled.List, null, size)
-                        else -> Icon(placeKindIcon(kind), null, size)
+                        else -> Icon(placeKindIcon(kind), null, size, tint = systemColors(kind).label)
                     }
                 },
                 modifier = Modifier.semantics { role = Role.RadioButton },

@@ -11,6 +11,7 @@ The app follows the `android-glass-ui` skill (`~/.claude/skills/android-glass-ui
 - Typeface: Adwaita Sans, Regular and Medium.
 - Home spends a transient fourth and fifth glass effect over the arrivals list: the snackbar and the refresh capsule each carry glass only while shown. The resting budget is three (brand capsule, search/settings capsule, dock). The glass effect test lists the snackbar case; see [the blur budget audit](performance/2026-12-15-glass-budget.md).
 - The home arrivals list has its own 28 dp top band beneath the board selector, in addition to the scaffold bands. It is a gradient like every band.
+- TransMilenio and SITP marks use fixed colors instead of color-scheme roles; see [Place rows](#place-rows).
 - Request failure notices use content-card padding (16 dp, 8 dp beside the retry button) and body-medium text instead of the 24 dp notice padding, so the notice stays one 80 dp row at default text size.
 
 ## Theme
@@ -55,11 +56,11 @@ Every list of stations and stops uses `PlaceRow` from `ui/common/PlaceRow.kt`: n
 
 | | TransMilenio station | SITP stop |
 | --- | --- | --- |
-| Badge | solid rounded square (`extraSmall`), `primary` | tonal circle, `tertiaryContainer` |
+| Badge | solid red rounded square (`extraSmall`) | tonal blue circle |
 | Icon | articulated bus from the side (`ic_articulated_bus`, drawn for this app) | bus from the front |
-| Label | `Estación TransMilenio`, `primary` | `Paradero SITP`, `tertiary` |
+| Label | `Estación TransMilenio`, red | `Paradero SITP`, blue |
 
-The badge is 40 dp with a 24 dp icon. The label is Medium weight and starts the details line, followed by the address and code. The badge is decorative, and TalkBack reads the label. Colors are theme roles, so they follow wallpaper colors and never take a route's color; service chips remain pills with a code. Place details show the same badge and label, and setup's chosen-place card shows the label. No official logos are used.
+The badge is 40 dp with a 24 dp icon. The label is Medium weight and starts the details line, followed by the address and code. The badge is decorative, and TalkBack reads the label. The two color pairs live in `ui/theme/Theme.kt` (`systemColors`), one for light and one for dark. They stay the same with wallpaper colors, which could otherwise paint TransMilenio in SITP's blue. Badges hold only an icon, while service chips show a code on the route's color, so the two do not read alike. Place details show the same badge and label, and setup's chosen-place card shows the label. No official logos are used.
 
 ## Setup, editing, and deletion
 
