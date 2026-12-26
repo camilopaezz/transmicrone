@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import co.camilo.transmicrone.domain.Board
+import co.camilo.transmicrone.domain.BoardWindow
 import co.camilo.transmicrone.domain.Paradero
 import co.camilo.transmicrone.domain.PlaceKind
 import co.camilo.transmicrone.domain.SelectedServicio
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.time.LocalTime
 import java.util.UUID
 
 private val Context.boardDataStore: DataStore<Preferences> by preferencesDataStore(name = "boards")
@@ -131,37 +133,37 @@ class DataStoreBoardRepository(
     private suspend fun mutate(block: (BoardSnapshot) -> BoardSnapshot) {
         context.boardDataStore.edit { prefs ->
             val next = block(decode(prefs))
-            prefs[BOARDS] = json.encodeToString(
-                StoredFile.serializer(),
-                StoredFile(
-                    boards = next.boards.map { it.toStored() },
-                    lastBoardId = next.lastBoardId,
-                ),
-            )
+            prefs[BOARDS] = json.encodeBoards(next)
             if (next.lastBoardId == null) prefs.remove(LAST) else prefs[LAST] = next.lastBoardId
         }
     }
 
-    private fun decode(prefs: Preferences): BoardSnapshot {
-        val raw = prefs[BOARDS]
-        val parsed = if (raw.isNullOrBlank()) {
-            StoredFile()
-        } else {
-            runCatching { json.decodeFromString(StoredFile.serializer(), raw) }
-                .getOrDefault(StoredFile())
-        }
-        val boards = parsed.boards.mapNotNull { it.toBoard() }
-        val last = prefs[LAST] ?: parsed.lastBoardId
-        return BoardSnapshot(
-            boards = boards,
-            lastBoardId = last?.takeIf { id -> boards.any { it.boardId == id } },
-        )
-    }
+    private fun decode(prefs: Preferences): BoardSnapshot = json.decodeBoards(prefs[BOARDS], prefs[LAST])
 
     companion object {
         private val BOARDS = stringPreferencesKey("boards_json")
         private val LAST = stringPreferencesKey("last_board_id")
     }
+}
+
+internal fun Json.encodeBoards(snapshot: BoardSnapshot): String = encodeToString(
+    StoredFile.serializer(),
+    StoredFile(boards = snapshot.boards.map { it.toStored() }, lastBoardId = snapshot.lastBoardId),
+)
+
+internal fun Json.decodeBoards(raw: String?, lastBoardId: String?): BoardSnapshot {
+    val parsed = if (raw.isNullOrBlank()) {
+        StoredFile()
+    } else {
+        runCatching { decodeFromString(StoredFile.serializer(), raw) }
+            .getOrDefault(StoredFile())
+    }
+    val boards = parsed.boards.mapNotNull { it.toBoard() }
+    val last = lastBoardId ?: parsed.lastBoardId
+    return BoardSnapshot(
+        boards = boards,
+        lastBoardId = last?.takeIf { id -> boards.any { it.boardId == id } },
+    )
 }
 
 @Serializable
@@ -179,6 +181,8 @@ private data class StoredBoard(
     @SerialName("display_name") val displayName: String,
     val disambiguator: String? = null,
     val servicios: List<StoredServicio> = emptyList(),
+    /** Absent in boards saved before time windows existed. */
+    val window: StoredWindow? = null,
 ) {
     fun toBoard(): Board? {
         val query = Paradero.normalize(queryParadero) ?: return null
@@ -191,8 +195,16 @@ private data class StoredBoard(
             displayName = TextNorm.nfc(displayName),
             disambiguator = disambiguator,
             servicios = servicios.map { it.toSelected() },
+            window = window?.toWindow(),
         )
     }
+}
+
+/** Local times as `HH:mm`. An unreadable time drops the window, never the board. */
+@Serializable
+private data class StoredWindow(val start: String, val end: String) {
+    fun toWindow(): BoardWindow? =
+        runCatching { BoardWindow(LocalTime.parse(start), LocalTime.parse(end)) }.getOrNull()
 }
 
 @Serializable
@@ -220,4 +232,5 @@ private fun Board.toStored() = StoredBoard(
     servicios = servicios.map {
         StoredServicio(it.painted, it.destino, it.routeIds, it.color)
     },
+    window = window?.let { StoredWindow(it.start.toString(), it.end.toString()) },
 )

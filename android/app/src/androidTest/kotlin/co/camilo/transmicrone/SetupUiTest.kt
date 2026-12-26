@@ -1,21 +1,30 @@
 package co.camilo.transmicrone
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import co.camilo.transmicrone.domain.BoardWindow
 import co.camilo.transmicrone.domain.Place
 import co.camilo.transmicrone.domain.PlaceKind
 import co.camilo.transmicrone.domain.ServicioOption
@@ -26,6 +35,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.time.LocalTime
 
 class SetupUiTest {
     @get:Rule val compose = createComposeRule()
@@ -69,10 +79,60 @@ class SetupUiTest {
         }
         compose.onNodeWithText("Elige al menos un servicio.").assertIsDisplayed()
         compose.onNodeWithText("Guardar tablero").assertIsNotEnabled()
-        compose.onAllNodes(isToggleable(), useUnmergedTree = true).assertCountEquals(1)
+        // The service and the board's time window are one toggle each.
+        compose.onAllNodes(isToggleable(), useUnmergedTree = true).assertCountEquals(2)
         compose.onNodeWithText("CAD").performClick()
         compose.onNodeWithText("1 servicio seleccionado").assertIsDisplayed()
         compose.onNodeWithText("Guardar tablero").assertIsEnabled()
+    }
+
+    @Test
+    fun timeWindowShowsItsTimesOnceEnabledAndClearsWhenDisabled() {
+        val window = mutableStateOf<BoardWindow?>(null)
+        compose.setContent {
+            TransmicroneTheme {
+                SetupScreen("", emptyList(), place, setOf(service.key()), true, false,
+                    onQuery = {}, onPick = {}, onToggle = {}, onSave = {}, onBack = {},
+                    window = window.value, onWindow = { window.value = it })
+            }
+        }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Mostrar a cierta hora"))
+        compose.onNodeWithText("Desde").assertDoesNotExist()
+        compose.onNodeWithText("Mostrar a cierta hora").performClick()
+        compose.runOnIdle {
+            assertEquals(BoardWindow(LocalTime.of(6, 0), LocalTime.of(9, 0)), window.value)
+            window.value = BoardWindow(LocalTime.of(22, 0), LocalTime.of(1, 0))
+        }
+        compose.onNodeWithText("Del día siguiente").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Listo").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(BoardWindow(LocalTime.of(22, 0), LocalTime.of(1, 0)), window.value) }
+        compose.onNodeWithText("Mostrar a cierta hora").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(null, window.value) }
+        compose.onNodeWithText("Hasta").assertDoesNotExist()
+    }
+
+    @Test
+    fun timePickerStaysOpenWhenRotatingScrollsItsRowAway() {
+        val height = mutableStateOf(2000.dp)
+        val window = BoardWindow(LocalTime.of(6, 0), LocalTime.of(10, 0))
+        compose.setContent {
+            TransmicroneTheme {
+                Box(Modifier.heightIn(max = height.value)) {
+                    SetupScreen("", emptyList(), place, setOf(service.key()), true, false,
+                        onQuery = {}, onPick = {}, onToggle = {}, onSave = {}, onBack = {}, window = window)
+                }
+            }
+        }
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText("Hasta"))
+        compose.onNodeWithText("Hasta").performClick()
+        compose.onNodeWithText("Listo").assertIsDisplayed()
+        compose.runOnIdle { height.value = 240.dp }
+        list.performScrollToIndex(0)
+        compose.onNodeWithText("Mostrar a cierta hora").assertDoesNotExist()
+        compose.onNodeWithText("Listo").assertIsDisplayed()
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.onNodeWithText("Listo").assertDoesNotExist()
     }
 
     @Test

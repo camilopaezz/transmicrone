@@ -5,12 +5,14 @@ TransMinuto combines arrivals for the services a person would take at one statio
 ## Saved boards
 
 1. Search for a station or stop by name or code, or ask for the ones nearby.
-2. Select its services and optionally name the board.
+2. Select its services and optionally name the board or give it a time window.
 3. Save it and repeat for other boarding places.
 
 A board has exactly one station or stop. The app handles catalog and feed identifiers internally. The user's commute supplies test fixtures, rather than a fixed app configuration.
 
-The home screen shows one board at a time and remembers the last selection. Swipe between boards or choose one from the station-title sheet. Editing changes the place, services, or name; deletion offers undo. Settings can reorder boards.
+The home screen shows one board at a time. When the app opens, or returns after at least 15 minutes in the background, it selects the board whose time window covers the device's local time. If none does, it keeps the last selection. Where windows overlap, the first board in the rider's order wins. A window has a start and an end time, can cross midnight, and applies every day. The board never changes while the app is visible, and a board the rider chose stays through shorter absences. Windows send no notifications and do no background work.
+
+Swipe between boards or choose one from the station-title sheet. Editing changes the place, services, name, or time window; deletion offers undo. Settings can reorder boards.
 
 ## Arrivals
 
