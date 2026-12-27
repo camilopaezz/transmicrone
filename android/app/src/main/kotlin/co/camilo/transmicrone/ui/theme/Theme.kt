@@ -5,11 +5,31 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import co.camilo.transmicrone.domain.PlaceKind
 
 val TransitRed = Color(0xFF9F4034)
+
+/** Identity colors of one transit system: badge fill and icon, and label text on cards. */
+@Immutable
+internal data class SystemColors(val badge: Color, val onBadge: Color, val label: Color)
+
+// Fixed rather than theme roles: a blue wallpaper would otherwise turn TransMilenio into SITP's color.
+internal val TransMilenioLight = SystemColors(TransitRed, Color.White, TransitRed)
+internal val TransMilenioDark = SystemColors(Color(0xFFFFB4A8), Color(0xFF601409), Color(0xFFFFB4A8))
+internal val SitpLight = SystemColors(Color(0xFFD6E3FF), Color(0xFF001B3E), Color(0xFF2B5EA7))
+internal val SitpDark = SystemColors(Color(0xFF1F477B), Color(0xFFD6E3FF), Color(0xFFA9C7FF))
+
+@Composable
+internal fun systemColors(kind: PlaceKind): SystemColors {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
+    return if (kind == PlaceKind.ESTACION) { if (dark) TransMilenioDark else TransMilenioLight }
+        else { if (dark) SitpDark else SitpLight }
+}
 
 internal val LightColors = lightColorScheme(
     primary = TransitRed, onPrimary = Color.White,

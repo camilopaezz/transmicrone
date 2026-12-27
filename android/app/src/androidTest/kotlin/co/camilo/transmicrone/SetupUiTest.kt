@@ -172,10 +172,10 @@ class SetupUiTest {
                     onQuery = {}, onPick = { picked = it }, onToggle = {}, onSave = {}, onBack = {})
             }
         }
-        compose.onNode(hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Código 167B02"))
-        compose.onNodeWithText("Código 167B02").assertIsDisplayed()
-        compose.onNode(hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Código 167A02"))
-        compose.onNodeWithText("Código 167A02").assertIsDisplayed().performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Código 167B02", substring = true))
+        compose.onNodeWithText("Código 167B02", substring = true).assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Código 167A02", substring = true))
+        compose.onNodeWithText("Código 167A02", substring = true).assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(second, picked) }
     }
 

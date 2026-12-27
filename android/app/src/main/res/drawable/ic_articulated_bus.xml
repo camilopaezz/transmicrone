@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two bus bodies joined by a bellows, seen from the side. Drawn for this app; not an official mark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF000000" android:fillType="evenOdd"
+        android:pathData="M2.5,6h7v10.5h-8.5v-9a1.5,1.5 0,0 1,1.5 -1.5zM2.5,8v3.5h2.5v-3.5zM6.3,8v3.5h2.2v-3.5z" />
+    <path android:fillColor="#FF000000"
+        android:pathData="M10.2,7h0.9v8.5h-0.9zM11.8,7h0.9v8.5h-0.9z" />
+    <path android:fillColor="#FF000000" android:fillType="evenOdd"
+        android:pathData="M13.4,6h7a1.8,1.8 0,0 1,1.75 1.4l0.85,4.1v5h-9.6zM14.6,8v3.5h2.6v-3.5zM18.5,8v3.5h3l-0.75,-3.5z" />
+    <path android:fillColor="#FF000000"
+        android:pathData="M3.2,17.3h4a2,2 0,0 1,-4 0zM16.2,17.3h4a2,2 0,0 1,-4 0z" />
+</vector>

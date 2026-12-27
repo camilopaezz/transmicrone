@@ -920,6 +920,24 @@ class AppViewModelTest {
     }
 
     @Test
+    fun backFromANearbyPickReturnsToTheEmptySearchThatShowsNearbyPlaces() = vmTest {
+        val vm = viewModel(ScriptedFeed(), MemoryBoards())
+        runCurrent()
+        vm.openSetup()
+        vm.pickPlace(leonPlace(), nearby = true)
+        assertEquals("León XIII", vm.state.value.setupPlace?.name)
+        vm.backSetup()
+        assertNull(vm.state.value.setupPlace)
+        assertEquals("", vm.state.value.setupQuery)
+
+        vm.onSearch("ricaurte")
+        runCurrent()
+        vm.pickPlace(vm.state.value.setupResults.single())
+        vm.backSetup()
+        assertEquals("ricaurte", vm.state.value.setupQuery)
+    }
+
+    @Test
     fun backFromAddingServicesReturnsToSearchBeforeHome() = vmTest {
         val vm = viewModel(ScriptedFeed(), MemoryBoards())
         runCurrent()

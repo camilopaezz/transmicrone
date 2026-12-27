@@ -1,5 +1,6 @@
 package co.camilo.transmicrone.data.catalog
 
+import co.camilo.transmicrone.domain.Coordinates
 import co.camilo.transmicrone.domain.ServicioOption
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -46,6 +47,11 @@ internal class PublishedCatalogRepository(
     // Generation time of a verified download that is newer than the current snapshot.
     @Volatile private var staged: Instant? = null
 
+    // Downloads packed before nearby search have no positions; the packaged catalog always does.
+    private val bundledPositions: Map<String, Coordinates> by lazy {
+        openBundled().buffered().use { json.decodeFromStream<PackedPositions>(it) }.byPlaceId()
+    }
+
     private val active: JsonCatalogRepository
         get() = current ?: synchronized(this) { current ?: initial().also { current = it } }
 
@@ -73,6 +79,8 @@ internal class PublishedCatalogRepository(
     override suspend fun explore(query: String, limit: Int) = active.explore(query, limit)
     override suspend fun service(painted: String, destino: String) = active.service(painted, destino)
     override fun place(placeId: String) = active.place(placeId)
+    override suspend fun nearby(origin: Coordinates, radiusMeters: Double) =
+        active.nearby(origin, radiusMeters) { bundledPositions }
     override suspend fun generatedAt() = active.generatedAt()
     override suspend fun routes(option: ServicioOption) = active.routes(option)
 

@@ -168,6 +168,8 @@ class AppViewModel(
     }
     // Search hides the chosen place, but its selection remains a draft until another place is chosen.
     private var setupDraftPlaceId: String? = null
+    // Going back from a place picked nearby returns to that list instead of searching its name.
+    private var setupPickedNearby = false
     @Volatile private var fetchGeneration: Long = 0
     private var lastPersistedId: String? = null
     /** The newest selection still being saved. Older snapshots must not undo it. */
@@ -315,6 +317,7 @@ class AppViewModel(
             }
             if (applied) {
                 setupDraftPlaceId = editing?.placeId
+                setupPickedNearby = false
                 stopPolling()
             }
         }
@@ -587,8 +590,9 @@ class AppViewModel(
         }
     }
 
-    fun pickPlace(place: Place) {
+    fun pickPlace(place: Place, nearby: Boolean = false) {
         searchJob?.cancel()
+        setupPickedNearby = nearby
         val samePlace = setupDraftPlaceId == place.placeId
         setupDraftPlaceId = place.placeId
         _state.update {
@@ -605,7 +609,7 @@ class AppViewModel(
 
     fun changeSetupPlace() {
         val st = _state.value
-        val query = st.setupQuery.ifBlank { st.setupPlace?.name.orEmpty() }
+        val query = if (setupPickedNearby) "" else st.setupQuery.ifBlank { st.setupPlace?.name.orEmpty() }
         // The same board is edited if the user chooses a different place; saving replaces it.
         onSearch(query)
     }

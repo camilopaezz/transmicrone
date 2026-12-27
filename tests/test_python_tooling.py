@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import importlib.util
 import io
 import json
@@ -142,6 +143,45 @@ class OperatingHoursTests(unittest.TestCase):
         self.assertEqual(build_catalog.service_operating_hours([
             {"id": "1", "codigo": "E48", "nombre": "CAD"},
         ], "2026-10-13"), [])
+
+
+class PlacePositionTests(unittest.TestCase):
+    def test_packing_keeps_positions_rounded_to_about_a_metre(self):
+        def place(place_id, **position):
+            return {"place_id": place_id, "kind": "paradero", "name": place_id,
+                    "query_paradero": place_id, "served_painted": ["E48"], **position}
+        packed = pack_android_catalog.pack({
+            "servicios": [{"route_id": 7, "painted": "E48", "destino": "CAD"}],
+            "serving": [{"place_id": "A", "route_id": 7}, {"place_id": "B", "route_id": 7}],
+            "places": [place("A", lat=4.565647326811068, lon=-74.09712577981026), place("B", lat=None, lon=None)],
+        })["places"]
+        self.assertEqual((packed[0]["lat"], packed[0]["lon"]), (4.56565, -74.09713))
+        self.assertNotIn("lat", packed[1])
+        self.assertNotIn("lon", packed[1])
+
+    def test_packing_leaves_out_positions_that_do_not_match_the_routes(self):
+        def packed(step):
+            codes = [f"S{index}" for index in range(120)]
+            return pack_android_catalog.pack({
+                "servicios": [{"route_id": 7, "painted": "E48", "destino": "CAD"}],
+                "serving": [{"place_id": code, "route_id": 7} for code in codes],
+                "places": [{"place_id": code, "kind": "paradero", "name": code, "query_paradero": code,
+                            "served_painted": ["E48"], "lat": 4.5 + index * step, "lon": -74.1}
+                           for index, code in enumerate(codes)],
+                "service_routes": [{"stops": [{"code": code} for code in codes]}],
+            })["places"]
+        self.assertTrue(all("lat" in place for place in packed(0.003)))
+        self.assertFalse(any("lat" in place for place in packed(0.05)))
+
+    def test_packaged_positions_match_the_routes_and_known_stops(self):
+        with gzip.open(pack_android_catalog.DEFAULT_OUT) as asset:
+            catalog = json.load(asset)
+        self.assertLess(pack_android_catalog.route_stop_spacing(catalog), 500)
+        places = {place["query_paradero"]: place for place in catalog["places"]}
+        # From the official stop layer: KR 3 - CL 73B Sur in Usme and AK 9 - CL 193 in Usaquén.
+        for code, position in {"112A12": (4.51693, -74.12005), "617A01": (4.76904, -74.0311)}.items():
+            place = places[code]
+            self.assertLess(pack_android_catalog.metres_between((place["lat"], place["lon"]), position), 100)
 
 
 class OfflineRouteTests(unittest.TestCase):

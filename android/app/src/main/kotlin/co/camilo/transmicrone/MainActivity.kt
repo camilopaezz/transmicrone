@@ -1,6 +1,11 @@
 package co.camilo.transmicrone
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -28,7 +33,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import co.camilo.transmicrone.data.location.LocationPermissions
+import co.camilo.transmicrone.data.location.hasLocationPermission
 import co.camilo.transmicrone.ui.AppViewModel
+import co.camilo.transmicrone.ui.NearbyFailure
+import co.camilo.transmicrone.ui.NearbyViewModel
 import co.camilo.transmicrone.ui.Screen
 import co.camilo.transmicrone.ui.common.ScreenTransition
 import co.camilo.transmicrone.ui.home.HomeScreen
@@ -45,6 +54,27 @@ class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels {
         AppViewModel.Factory((application as TransmicroneApp).container)
     }
+    private val nearbyVm: NearbyViewModel by viewModels {
+        NearbyViewModel.Factory((application as TransmicroneApp).container)
+    }
+    private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        nearbyVm.onPermissionResult(grants.values, canAskAgain = LocationPermissions.any(::shouldShowRequestPermissionRationale))
+    }
+
+    /** Runs only from the rider's tap; nothing else asks for the permission or the location. */
+    private fun findNearby() {
+        if (hasLocationPermission()) nearbyVm.locate() else locationPermission.launch(LocationPermissions)
+    }
+
+    private fun openNearbySettings(reason: NearbyFailure) {
+        val intent = if (reason == NearbyFailure.LOCATION_OFF) Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+        else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            // The notice already says what to change.
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +86,7 @@ class MainActivity : ComponentActivity() {
                     awaitCancellation()
                 } finally {
                     vm.setStarted(false)
+                    if (!isChangingConfigurations) nearbyVm.cancelRequest()
                 }
             }
         }
@@ -64,6 +95,10 @@ class MainActivity : ComponentActivity() {
             val settingsStore = remember { SettingsStore(context.applicationContext) }
             val settings by settingsStore.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
             val state by vm.state.collectAsStateWithLifecycle()
+            val nearby by nearbyVm.state.collectAsStateWithLifecycle()
+            val nearbyFilter by nearbyVm.filter.collectAsStateWithLifecycle()
+            // Home ends the setup or search that asked, so its nearby places go with it.
+            LaunchedEffect(state.screen) { if (state.screen == Screen.HOME) nearbyVm.clear() }
             val scope = rememberCoroutineScope()
             val settingsFailure = stringResource(R.string.settings_save_failed)
             val dark = when (settings.theme) {
@@ -116,7 +151,7 @@ class MainActivity : ComponentActivity() {
                             searchFailed = state.setupSearchFailed,
                             saveFailed = state.setupSaveFailed,
                             onQuery = vm::onSearch,
-                            onPick = vm::pickPlace,
+                            onPick = { vm.pickPlace(it) },
                             onToggle = vm::toggleServicio,
                             onSave = vm::saveSetup,
                             customName = state.setupCustomName,
@@ -128,6 +163,9 @@ class MainActivity : ComponentActivity() {
                             editingBoardName = state.boards.find { it.board.boardId == state.editingBoardId }?.board?.displayName,
                             onDelete = { state.editingBoardId?.let(vm::deleteBoard) },
                             onChangePlace = vm::changeSetupPlace,
+                            nearby = nearby, onNearby = ::findNearby, onNearbySettings = ::openNearbySettings,
+                            nearbyFilter = nearbyFilter, onNearbyFilter = nearbyVm::setFilter,
+                            onPickNearby = { vm.pickPlace(it, nearby = true) },
                             snackbarHostState = snackbarHostState,
                         )
                         Screen.SETTINGS -> SettingsScreen(
@@ -155,6 +193,8 @@ class MainActivity : ComponentActivity() {
                             searching = state.catalogSearching, failed = state.catalogSearchFailed,
                             onQuery = vm::searchCatalog, onDetails = vm::openDetails, onBack = vm::backSetup,
                             boards = state.boards.map { it.board },
+                            nearby = nearby, onNearby = ::findNearby, onNearbySettings = ::openNearbySettings,
+                            nearbyFilter = nearbyFilter, onNearbyFilter = nearbyVm::setFilter,
                         )
                         Screen.DETAILS -> state.details.lastOrNull()?.let { entry ->
                             CatalogDetailsScreen(entry, onBack = vm::backSetup,
