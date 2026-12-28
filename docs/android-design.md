@@ -64,7 +64,7 @@ The badge is 40 dp with a 24 dp icon. The label is Medium weight and starts the 
 
 ## Setup, editing, and deletion
 
-Setup has two steps: choose a place, then select services. Search focuses automatically and supports the keyboard search action. Results show place type and disambiguating information; stops sharing name and address also show catalog codes.
+Setup has two steps: choose a place, then select services. Search focuses automatically and supports the keyboard search action. Results show place type and disambiguating information; a stop sharing its name with another listed place leads with its address, while a station always leads with its name. Stops sharing name and address also show catalog codes.
 
 When adding, back from service selection returns to the retained search query. When editing, back returns home without saving. Choosing the same place restores the draft selection; a different place resets it. An optional board name is trimmed, and a blank name uses the station or stop name.
 

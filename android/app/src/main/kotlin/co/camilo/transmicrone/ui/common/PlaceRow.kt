@@ -64,14 +64,18 @@ internal fun PlaceGroupTitle(kind: PlaceKind) {
         style = MaterialTheme.typography.titleMedium)
 }
 
-/** One station or stop in any list of places. [code] shows the place code in the details line. */
+/**
+ * One station or stop in any list of places. [code] shows the place code in the details line.
+ * [leadWithAddress] tells stops with the same name apart. A station keeps its name as the title,
+ * because its address is only its trunk line.
+ */
 @Composable
 internal fun PlaceRow(
     place: Place, onClick: () -> Unit, modifier: Modifier = Modifier,
     leadWithAddress: Boolean = false, code: String? = null, distance: String? = null,
 ) {
     val address = place.disambiguator?.takeIf { it.isNotBlank() }
-    val useAddress = leadWithAddress && address != null
+    val useAddress = leadWithAddress && place.kind == PlaceKind.PARADERO && address != null
     Surface(onClick = onClick, modifier = modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             PlaceKindBadge(place.kind)

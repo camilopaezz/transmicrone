@@ -129,13 +129,29 @@ class NearbyUiTest {
         compose.setContent { TransmicroneTheme {
             SetupScreen("", emptyList(), null, emptySet(), true, false,
                 onQuery = {}, onPick = {}, onToggle = {}, onSave = {}, onBack = {},
-                nearby = dense.copy(places = dense.places.copy(stops = emptyList())),
+                // One station, so the message would be on screen if the filter still listed it.
+                nearby = dense.copy(places = NearbyPlaces(stations = dense.places.stations.take(1))),
                 nearbyFilter = filter.value, onNearbyFilter = { filter.value = it })
         } }
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Troncal 0"))
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(message))
         compose.runOnIdle { filter.value = PlaceKind.ESTACION }
         compose.onAllNodesWithText(message).assertCountEquals(0)
+    }
+
+    @Test fun aStationKeepsItsNameWhenAStopSharesIt() {
+        val portal = station.copy(name = "Portal Suba", disambiguator = "Suba")
+        val sameName = stop.copy(name = "Portal Suba", disambiguator = "AC 145 - AV. Ciudad de Cali")
+        compose.setContent { TransmicroneTheme {
+            SetupScreen("", emptyList(), null, emptySet(), true, false,
+                onQuery = {}, onPick = {}, onToggle = {}, onSave = {}, onBack = {},
+                nearby = NearbyState.Found(NearbyPlaces(
+                    listOf(NearbyPlace(portal, 200.0)), listOf(NearbyPlace(sameName, 90.0))), approximate = false))
+        } }
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("Portal Suba") and hasText("Estación TransMilenio · Suba"))
+        // The stop still leads with its address, which tells stops sharing a name apart.
+        list.performScrollToNode(hasText("AC 145 - AV. Ciudad de Cali") and hasText("Paradero SITP · Portal Suba"))
     }
 
     @Test fun rowsNameTheirSystemInNearbyAndInSearchAtDoubleFontScale() {
